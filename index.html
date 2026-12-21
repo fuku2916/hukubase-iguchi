@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
+<meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HUKU BASE</title>
 <!-- 設定ファイル（クリニック名・Supabase の接続先・アプリ一覧）。クリニックごとに書きかえるのはこのファイルだけ -->
@@ -9,56 +10,73 @@
 <!-- Supabase に接続するための部品（クラウドから読み込む） -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-  :root {
-    --bg: #f5f7fa; --card: #ffffff; --text: #1f2933; --sub: #616e7c;
-    --accent: #2f6fb3; --line: #e4e7eb;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
-  }
-  header {
-    background: var(--accent); color: #fff; padding: 20px 16px;
-  }
-  header h1 { margin: 0; font-size: 1.6rem; letter-spacing: .05em; }
-  header p  { margin: 4px 0 0; font-size: .95rem; opacity: .9; }
-  main { max-width: 960px; margin: 0 auto; padding: 20px 16px 40px; }
-  .grid {
-    display: grid; gap: 14px;
-    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  }
-  a.app {
-    display: flex; flex-direction: column; gap: 6px;
-    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-    padding: 18px 16px; text-decoration: none; color: inherit;
-    min-height: 120px; transition: box-shadow .15s, transform .15s;
-  }
-  a.app:hover, a.app:focus { box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-2px); outline: none; }
-  .icon { font-size: 2rem; line-height: 1; }
-  .name { font-weight: bold; font-size: 1.05rem; }
-  .desc { color: var(--sub); font-size: .85rem; }
-  .note { color: var(--sub); font-size: .8rem; margin-top: 24px; text-align: center; }
-  .empty { background: var(--card); border: 1px dashed var(--line); border-radius: 12px; padding: 24px; text-align: center; color: var(--sub); }
+/* 見た目は駅前の「スタッフ入口」(fukumimi-portal) とそろえています */
+:root{
+  --bg:#e6f4e8; --dot:#c4e2c9; --tile:#ffffff; --tile-press:#eef6ef;
+  --ink:#1f2328; --sub:#5b6470; --accent:#3aa7e8; --red:#e5484d;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{
+  background:var(--bg) radial-gradient(var(--dot) 1px,transparent 1.2px) 0 0/16px 16px;
+  color:var(--ink);
+  font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+  min-height:100vh;
+}
+.wrap{max-width:440px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) 10px max(20px,env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;gap:10px}
+.card{background:var(--tile);border-radius:22px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+a.card{display:block;color:inherit;text-decoration:none}
+a.card:active{background:var(--tile-press)}
+/* 上の段：クリニック名のカード＋天気 */
+.row1{display:grid;grid-template-columns:1fr 112px;gap:10px;height:150px}
+.board{overflow:hidden}
+.board h2{margin:0 0 4px;font-size:26px;font-weight:700;letter-spacing:.02em}
+.board .clinic{display:inline-block;background:var(--accent);color:#fff;font-weight:700;font-size:15px;border-radius:999px;padding:3px 14px;margin-bottom:6px}
+.board p{margin:0;font-size:14px;line-height:1.5;color:var(--sub)}
+.weather{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 6px}
+.wbox{background:#fff;border-radius:12px;padding:6px;width:100%}
+.wrow{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:2px}
+.wrow .ic{font-size:20px}
+.temps{display:flex;gap:4px;margin-top:6px}
+.temps span{flex:1;text-align:center;color:#fff;font-weight:700;font-size:13px;border-radius:6px;padding:2px 0}
+.hi{background:#e5484d}.lo{background:#3b82f6}
+/* アプリのボタン：3列の四角いタイル */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{aspect-ratio:1/1.05;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 4px!important;text-align:center}
+.tile .em{font-size:52px;line-height:1}
+.tile .lb{font-size:14px;font-weight:700;line-height:1.3}
+.empty{grid-column:1/-1;text-align:center;color:var(--sub)}
+.note{color:var(--sub);font-size:11px;text-align:center;margin:4px 0 0}
 </style>
 </head>
 <body>
-<header>
-  <h1>HUKU BASE</h1>
-  <p id="clinic"></p>
-</header>
-<main>
-  <div class="grid" id="apps"></div>
-  <p class="note" id="source"></p>
-</main>
+<div class="wrap">
+
+<div class="row1">
+  <div class="card board">
+    <h2>HUKU BASE</h2>
+    <span class="clinic" id="clinic"></span>
+    <p>下のボタンから、使いたいアプリを開いてください。</p>
+  </div>
+  <a class="card weather" id="wlink" href="https://weathernews.jp/onebox/tenki/kyoto/26102/" target="_blank" rel="noopener">
+    <div class="wbox" id="wbox"><div class="wrow">読み込み中…</div></div>
+  </a>
+</div>
+
+<div class="grid" id="apps"></div>
+<p class="note" id="source"></p>
+
+</div>
 
 <script>
 // ===== ここから下は、ふだん書きかえる必要はありません =====
 const cfg = window.HUKUBASE_CONFIG || {};
 document.getElementById('clinic').textContent = cfg.clinicName || '';
+document.getElementById('clinic').hidden = !cfg.clinicName;
 document.title = 'HUKU BASE' + (cfg.clinicName ? '｜' + cfg.clinicName : '');
 
-// アプリの一覧を画面に並べる
+// アプリの一覧を、3列のタイルにして並べる
 function show(apps, sourceText) {
   const box = document.getElementById('apps');
   box.innerHTML = '';
@@ -66,18 +84,16 @@ function show(apps, sourceText) {
     .filter(a => a.visible !== false)
     .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
   if (list.length === 0) {
-    box.innerHTML = '<div class="empty">まだアプリが登録されていません。</div>';
+    box.innerHTML = '<div class="card empty">まだアプリが登録されていません。</div>';
   }
   for (const a of list) {
     const el = document.createElement('a');
-    el.className = 'app';
+    el.className = 'card tile';
     el.href = a.url;
-    el.target = '_blank';
-    el.rel = 'noopener';
-    const icon = document.createElement('div'); icon.className = 'icon'; icon.textContent = a.icon || '📱';
-    const name = document.createElement('div'); name.className = 'name'; name.textContent = a.name;
-    const desc = document.createElement('div'); desc.className = 'desc'; desc.textContent = a.description || '';
-    el.append(icon, name, desc);
+    const icon = document.createElement('span'); icon.className = 'em'; icon.textContent = a.icon || '📱';
+    const name = document.createElement('span'); name.className = 'lb'; name.textContent = a.name;
+    el.append(icon, name);
+    if (a.description) el.title = a.description;
     box.appendChild(el);
   }
   document.getElementById('source').textContent = sourceText;
@@ -96,17 +112,33 @@ async function load() {
         .eq('visible', true)
         .order('sort_order');
       if (error) throw error;
-      show(data, 'アプリ一覧：Supabase から読み込み');
+      show(data, '');
       return;
     } catch (e) {
       console.warn('Supabase から読めなかったので config.js の一覧を使います', e);
-      show(cfg.apps, 'アプリ一覧：config.js（Supabase に接続できませんでした）');
+      show(cfg.apps, '（データベースに接続できなかったため、予備の一覧を表示しています）');
       return;
     }
   }
-  show(cfg.apps, 'アプリ一覧：config.js');
+  show(cfg.apps, '');
 }
 load();
+
+// 天気（スタッフ入口と同じしくみ）。場所は config.js の weather で変えられる。初期値は京都市上京区
+const P = cfg.weather || { lat: 35.0294, lon: 135.7556, link: 'https://weathernews.jp/onebox/tenki/kyoto/26102/' };
+if (P.link) document.getElementById('wlink').href = P.link;
+const ICON=(c,day)=>c<=1&&!day?'🌙':c===2&&!day?'☁️':c===0?'☀️':c<=2?'🌤️':c===3?'☁️':c<=48?'🌫️':c<=67?'🌧️':c<=77?'🌨️':c<=82?'🌦️':c<=86?'🌨️':'⛈️';
+fetch(`https://api.open-meteo.com/v1/forecast?latitude=${P.lat}&longitude=${P.lon}&hourly=weather_code,temperature_2m,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FTokyo&forecast_days=2`)
+.then(r=>r.json()).then(d=>{
+  const now=new Date(); const h=d.hourly; const rows=[];
+  for(let i=0;i<h.time.length&&rows.length<3;i++){
+    const t=new Date(h.time[i]); if(t<now) continue;
+    if(t.getHours()%3) continue;
+    rows.push(`<div class="wrow"><span>${t.getHours()}:00</span><span class="ic">${ICON(h.weather_code[i],h.is_day[i])}</span></div>`);
+  }
+  document.getElementById('wbox').innerHTML=rows.join('')+
+   `<div class="temps"><span class="hi">${Math.round(d.daily.temperature_2m_max[0])}℃</span><span class="lo">${Math.round(d.daily.temperature_2m_min[0])}℃</span></div>`;
+}).catch(()=>{document.getElementById('wbox').innerHTML='<div class="wrow">天気を読めません</div>'});
 </script>
 </body>
 </html>
