@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HUKU BASE</title>
+<!-- 設定ファイル（クリニック名・Supabase の接続先・アプリ一覧）。クリニックごとに書きかえるのはこのファイルだけ -->
+<script src="config.js"></script>
+<!-- Supabase に接続するための部品（クラウドから読み込む） -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #f5f7fa; --card: #ffffff; --text: #1f2933; --sub: #616e7c;
+    --accent: #2f6fb3; --line: #e4e7eb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  }
+  header {
+    background: var(--accent); color: #fff; padding: 20px 16px;
+  }
+  header h1 { margin: 0; font-size: 1.6rem; letter-spacing: .05em; }
+  header p  { margin: 4px 0 0; font-size: .95rem; opacity: .9; }
+  main { max-width: 960px; margin: 0 auto; padding: 20px 16px 40px; }
+  .grid {
+    display: grid; gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  }
+  a.app {
+    display: flex; flex-direction: column; gap: 6px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 16px; text-decoration: none; color: inherit;
+    min-height: 120px; transition: box-shadow .15s, transform .15s;
+  }
+  a.app:hover, a.app:focus { box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-2px); outline: none; }
+  .icon { font-size: 2rem; line-height: 1; }
+  .name { font-weight: bold; font-size: 1.05rem; }
+  .desc { color: var(--sub); font-size: .85rem; }
+  .note { color: var(--sub); font-size: .8rem; margin-top: 24px; text-align: center; }
+  .empty { background: var(--card); border: 1px dashed var(--line); border-radius: 12px; padding: 24px; text-align: center; color: var(--sub); }
+</style>
+</head>
+<body>
+<header>
+  <h1>HUKU BASE</h1>
+  <p id="clinic"></p>
+</header>
+<main>
+  <div class="grid" id="apps"></div>
+  <p class="note" id="source"></p>
+</main>
+
+<script>
+// ===== ここから下は、ふだん書きかえる必要はありません =====
+const cfg = window.HUKUBASE_CONFIG || {};
+document.getElementById('clinic').textContent = cfg.clinicName || '';
+document.title = 'HUKU BASE' + (cfg.clinicName ? '｜' + cfg.clinicName : '');
+
+// アプリの一覧を画面に並べる
+function show(apps, sourceText) {
+  const box = document.getElementById('apps');
+  box.innerHTML = '';
+  const list = (apps || [])
+    .filter(a => a.visible !== false)
+    .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+  if (list.length === 0) {
+    box.innerHTML = '<div class="empty">まだアプリが登録されていません。</div>';
+  }
+  for (const a of list) {
+    const el = document.createElement('a');
+    el.className = 'app';
+    el.href = a.url;
+    el.target = '_blank';
+    el.rel = 'noopener';
+    const icon = document.createElement('div'); icon.className = 'icon'; icon.textContent = a.icon || '📱';
+    const name = document.createElement('div'); name.className = 'name'; name.textContent = a.name;
+    const desc = document.createElement('div'); desc.className = 'desc'; desc.textContent = a.description || '';
+    el.append(icon, name, desc);
+    box.appendChild(el);
+  }
+  document.getElementById('source').textContent = sourceText;
+}
+
+// Supabase が設定されていれば、そこからアプリ一覧を読む。
+// 設定されていない・読めないときは config.js の一覧を使う。
+async function load() {
+  const url = cfg.supabaseUrl, key = cfg.supabaseAnonKey;
+  if (url && key && window.supabase) {
+    try {
+      const db = window.supabase.createClient(url, key);
+      const { data, error } = await db
+        .from('hukubase_apps')
+        .select('name, url, icon, description, sort_order, visible')
+        .eq('visible', true)
+        .order('sort_order');
+      if (error) throw error;
+      show(data, 'アプリ一覧：Supabase から読み込み');
+      return;
+    } catch (e) {
+      console.warn('Supabase から読めなかったので config.js の一覧を使います', e);
+      show(cfg.apps, 'アプリ一覧：config.js（Supabase に接続できませんでした）');
+      return;
+    }
+  }
+  show(cfg.apps, 'アプリ一覧：config.js');
+}
+load();
+</script>
+</body>
+</html>
