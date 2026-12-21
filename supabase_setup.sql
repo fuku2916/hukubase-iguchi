@@ -30,5 +30,4 @@ create policy "read visible apps"
 insert into public.hukubase_apps (name, url, icon, description, sort_order) values
   ('掲示板',       'https://example.com/', '📋', 'お知らせ・連絡',   1),
   ('シフト管理',   'https://example.com/', '📅', '勤務表の確認',     2),
-  ('タイムカード', 'https://example.com/', '⏰', '出勤・退勤の記録', 3),
-  ('お薬検索',     'https://fuku2916.github.io/fukumimi-okusuri/', '💊', '薬の情報を調べる', 4);
+  ('お薬検索',     'https://fuku2916.github.io/fukumimi-okusuri/', '💊', '薬の情報を調べる', 3);

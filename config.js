@@ -17,7 +17,6 @@ window.HUKUBASE_CONFIG = {
   apps: [
     { name: "掲示板",       url: "https://example.com/", icon: "📋", description: "お知らせ・連絡", sort_order: 1, visible: true },
     { name: "シフト管理",   url: "https://example.com/", icon: "📅", description: "勤務表の確認",   sort_order: 2, visible: true },
-    { name: "タイムカード", url: "https://example.com/", icon: "⏰", description: "出勤・退勤の記録", sort_order: 3, visible: true },
-    { name: "お薬検索",     url: "https://fuku2916.github.io/fukumimi-okusuri/", icon: "💊", description: "薬の情報を調べる", sort_order: 4, visible: true }
+    { name: "お薬検索",     url: "https://fuku2916.github.io/fukumimi-okusuri/", icon: "💊", description: "薬の情報を調べる", sort_order: 3, visible: true }
   ]
 };
