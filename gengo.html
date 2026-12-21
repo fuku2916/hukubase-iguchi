@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>西暦と元号をなおす</title>
+<link rel="stylesheet" href="style.css?v=14">
+<style>
+label{display:block;font-size:16px;font-weight:700;margin:12px 2px 4px}
+input,select{width:100%;font:inherit;font-size:22px;border:2px solid #cfd6dc;border-radius:14px;padding:10px;background:#fff}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ans{background:#fff;border-radius:18px;padding:14px;margin-top:12px}
+.ans .big{font-size:34px;font-weight:800;line-height:1.3}
+.ans p{font-size:16px;line-height:1.6;margin:6px 0 0;color:#3b4350}
+h2{font-size:18px;margin:22px 2px 4px}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden;font-size:16px}
+td,th{padding:7px 8px;border-bottom:1px solid #eef0f2;text-align:center}
+</style>
+<script src="clinic.js"></script>
+</head><body>
+<div class="top"><a class="back" href="tools.html">← もどる</a><h1>西暦と元号</h1></div>
+<div class="wrap">
+  <h2>元号から、西暦へ</h2>
+  <div class="two"><div><label for="g">元号</label><select id="g"><option>令和</option><option>平成</option><option selected>昭和</option><option>大正</option><option>明治</option></select></div>
+  <div><label for="gy">年</label><input type="number" id="gy" inputmode="numeric" min="1" placeholder="例：45"></div></div>
+  <div class="ans" id="a1"></div>
+  <h2>西暦から、元号へ</h2>
+  <label for="y">西暦</label><input type="number" id="y" inputmode="numeric" placeholder="例：1970">
+  <div class="ans" id="a2"></div>
+  <h2>早見表</h2>
+  <div id="tbl"></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+// 元号の始まりの日（年・月・日）
+const ERA=[['令和',2019,5,1],['平成',1989,1,8],['昭和',1926,12,25],['大正',1912,7,30],['明治',1868,1,25]];
+const NOW=new Date().getFullYear();
+const base=n=>ERA.find(e=>e[0]===n)[1]-1;
+const last={令和:999,平成:31,昭和:64,大正:15,明治:45};
+function eraOf(y){ // その年に当たる元号（年の途中で変わる年は2つ）
+  const out=[]; ERA.forEach((e,i)=>{ const end=i===0?9999:ERA[i-1][1]; if(y>=e[1]&&y<=end) out.push(e[0]+(y-e[1]+1===1?'元':(y-e[1]+1))+'年'); }); return out; }
+const age=y=>{const a=NOW-y; return a>=0?`今年の誕生日が来ると ${a}歳（誕生日の前は ${Math.max(a-1,0)}歳）`:''};
+function calc(){
+  const g=$('g').value, gy=parseInt($('gy').value,10);
+  if(!gy||gy<1) $('a1').innerHTML='<p>元号と年を入れると、西暦が出ます。</p>';
+  else if(gy>last[g]) $('a1').innerHTML=`<p>${g}は${last[g]}年までです。</p>`;
+  else{ const y=base(g)+gy; $('a1').innerHTML=`<div class="big">${y}年</div><p>${g}${gy===1?'元':gy}年 ＝ 西暦${y}年</p><p>${age(y)}</p>`; }
+  const y=parseInt($('y').value,10);
+  if(!y||y<1868||y>NOW+50) $('a2').innerHTML='<p>西暦（1868年から）を入れると、元号が出ます。</p>';
+  else{ const e=eraOf(y); $('a2').innerHTML=`<div class="big">${e.slice().reverse().join(' ／ ')}</div>${e.length>1?'<p>この年は、年の途中で元号が変わりました。</p>':''}<p>${age(y)}</p>`; }
+}
+['g','gy','y'].forEach(i=>$(i).addEventListener('input',calc)); calc();
+let h='<table><tr><th>西暦</th><th>元号</th><th>今年なる年齢</th></tr>';
+for(let y=NOW;y>=NOW-100;y-=5) h+=`<tr><td>${y}年</td><td>${eraOf(y).slice().reverse().join('／')}</td><td>${NOW-y}歳</td></tr>`;
+$('tbl').innerHTML=h+'</table>';
+</script>
+</body></html>

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>マイページ</title>
+<link rel="stylesheet" href="style.css?v=15">
+<style>
+.hero{border-radius:22px;padding:18px 16px;color:#fff;text-align:center;background:#3aa7e8;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.hero .av{width:110px;height:110px;margin:0 auto 8px;border-radius:50%}
+.hero .nm{font-size:24px;font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+.hero .cl{font-size:14px;opacity:.95;margin-top:2px}
+.hero .rk{margin-top:12px;font-size:15px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+.hero .rk b{display:block;font-size:34px;line-height:1.2}
+.hero .nx{margin-top:6px;font-size:14px;background:rgba(255,255,255,.25);border-radius:999px;display:inline-block;padding:4px 12px}
+.box{background:#fff;border-radius:20px;padding:14px 16px;margin-top:12px}
+.box h3{margin:0 0 8px;font-size:18px}
+.kv{display:flex;justify-content:space-between;align-items:center;font-size:17px;padding:8px 0;border-top:1px solid #eef0f2}
+.kv:first-of-type{border-top:0}
+.kv b{font-size:20px}
+.ladder{display:flex;flex-direction:column;gap:6px}
+.ld{display:flex;justify-content:space-between;align-items:center;border-radius:12px;padding:8px 12px;color:#fff;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.3);opacity:.55}
+.ld.on{opacity:1;outline:3px solid #1f2328;outline-offset:1px}
+.chal-btn{background:linear-gradient(#FFE066,#F59F00);color:#7a2e00;box-shadow:0 3px 0 #c76b00}
+.sub-btn{background:#fff;color:var(--ink);border:2px solid #c9ced4}
+.out-btn{background:#fff;color:#C92A2A;border:2px solid #C92A2A}
+.note{font-size:13px;color:var(--sub);line-height:1.6;margin:8px 2px 0}
+[hidden]{display:none!important}
+/* アイコンの編集 */
+.hero .av{position:relative;cursor:pointer}
+.av-edit{position:absolute;right:-2px;bottom:-2px;background:#fff;border-radius:50%;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:16px;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.hero .avw{position:relative;width:110px;margin:0 auto 8px}
+.hero .avw .av{margin:0}
+.ae-bg{position:fixed;inset:0;z-index:50;background:rgba(15,23,42,.6);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:16px 12px}
+.ae-box{background:#fff;border-radius:20px;padding:16px;width:100%;max-width:420px}
+.ae-box h3{margin:0 0 10px;font-size:20px}
+.ae-prev{width:110px;height:110px;margin:0 auto 6px;border-radius:50%}
+.ae-lbl{font-size:15px;font-weight:700;margin:14px 0 6px}
+.ae-lbl small{font-weight:400;color:var(--sub);font-size:12px}
+.ae-pal{display:flex;flex-wrap:wrap;gap:9px}
+.ae-pal button{width:38px;height:38px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #c9ced4;cursor:pointer}
+.ae-pal button.on{border-color:#1f2328}
+.ae-in{font:inherit;font-size:24px;width:120px;padding:8px 12px;border:1px solid #c9ced4;border-radius:12px}
+.ae-row{display:flex;gap:8px;flex-wrap:wrap}
+.ae-sbtn{font:inherit;font-size:16px;font-weight:700;padding:10px 16px;border:2px solid #c9ced4;border-radius:12px;background:#fff;color:var(--ink);cursor:pointer}
+.error{color:#C92A2A;font-size:14px;margin-top:10px}
+.pend{font-size:12px;margin-top:6px;opacity:.95}
+</style>
+<script src="clinic.js"></script>
+</head><body>
+<div class="top"><a class="back" href="index.html">← もどる</a><h1>マイページ</h1></div>
+<div class="wrap">
+  <div id="loading" class="box">読み込み中…</div>
+
+  <div id="out" hidden>
+    <div class="box">
+      <h3>ログインしていません</h3>
+      <p style="margin:0;font-size:16px;line-height:1.7">HUKU BASE のIDとパスワードでログインすると、ランクやポイントが出ます。<br>はじめての人は、<b>ひらがなのフルネーム</b>と <b>0000</b> でログインしてください。</p>
+      <a class="big-btn" id="loginBtn" href="#">ログインする</a>
+    </div>
+  </div>
+
+  <div id="in" hidden>
+    <div class="hero" id="hero">
+      <div class="avw"><div class="av" id="av" role="button" aria-label="アイコンを変える"></div><span class="av-edit" aria-hidden="true">✏️</span></div>
+      <div class="nm" id="nm"></div>
+      <div class="cl" id="cl"></div>
+      <div class="pend" id="pend" hidden>新しいアイコンは、シフト管理アプリが取り込むと打刻のビー玉にも出ます</div>
+      <div class="rk">現在のランク<b id="rk"></b><span id="pt"></span></div>
+      <div class="nx" id="nx"></div>
+    </div>
+
+    <a class="big-btn chal-btn" href="challenge.html">🏆 ポイントアップチャレンジ<br><small id="left" style="font-size:14px;font-weight:700"></small></a>
+
+    <div class="box">
+      <h3>今月のポイント <small id="period" style="font-size:13px;color:var(--sub);font-weight:400"></small></h3>
+      <div class="kv"><span>📖 お話を読んだ</span><b id="pRead">0P</b></div>
+      <div class="kv"><span>✍️ 質問に答えた</span><b id="pAns">0P</b></div>
+      <div class="kv"><span>🏆 チャレンジで正解</span><b id="pCh">0P</b></div>
+      <div class="kv"><span>合計</span><b id="pAll">0P</b></div>
+      <p class="note">お話を読むと 1P、質問に答えると 4P、チャレンジは正解1問で 3P（1日3問まで）。毎月11日に 0P からはじまります。</p>
+    </div>
+
+    <div class="box">
+      <h3>ランクの決まり</h3>
+      <div class="ladder" id="ladder"></div>
+    </div>
+
+    <div class="box">
+      <h3>そのほか</h3>
+      <a class="big-btn sub-btn" id="pwBtn" href="#">🔑 パスワードを変える</a>
+      <button class="big-btn sub-btn" id="iconBtn">🎨 アイコンを変える</button>
+      <p class="note">アイコンは、打刻（iPadのビー玉）とシフト管理アプリにも同じものが出ます。</p>
+    </div>
+
+    <button class="big-btn out-btn" id="logout">ログアウト</button>
+    <p class="note">ほかの人のIDで入り直すときは、ここでログアウトしてください（HUKU BASE もいっしょにログアウトになります）。</p>
+  </div>
+</div>
+<script src="points.js?v=2"></script><script src="me.js?v=3"></script><script src="links.js?v=2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="hb.js?v=8"></script><script src="avatar-edit.js?v=2"></script>
+<script>
+(async()=>{
+  const $=id=>document.getElementById(id);
+  const BASE=LINKS.manual().replace(/#.*$/,'');
+  $('loginBtn').href=BASE;
+  $('pwBtn').href=BASE+'#/me';
+  // 2026-11-27：前に読んだ内容をすぐ出し、新しいのが届いたら描き直す
+  let av={},name='';
+  const edit=()=>AVEDIT.open(av,name,n=>{av=n;showAv();alert('アイコンを保存しました')});
+  const showAv=()=>{$('av').innerHTML=ME.avatarHTML(av,name,110);$('pend').hidden=!av.pending};
+  $('av').onclick=edit;$('iconBtn').onclick=edit;
+  $('logout').onclick=async()=>{
+    if(!confirm('ログアウトします。よろしいですか？'))return;
+    $('logout').disabled=true;$('logout').textContent='ログアウトしています…';
+    try{await HB.signOut()}catch(e){}
+    location.href=BASE;   // HUKU BASE のログイン画面へ
+  };
+  let clinicsAsked=false;
+  try{await ME.loadSWR(x=>{
+  $('loading').hidden=true;
+  if(!x){$('out').hidden=false;return}
+  $('in').hidden=false;
+  if(!clinicsAsked){clinicsAsked=true;HB.swr('clinics',HB.myClinics,c=>{$('cl').textContent=c&&c.length?c.join('・'):''}).catch(()=>{});}
+  const p=x.points; name=(x.me&&x.me.display_name)||'';
+  const r=PTS.rank(p.total),nx=PTS.next(p.total);
+  $('hero').style.background=r.bg;$('hero').style.color=r.fg;
+  av=x.avatar||{};
+  showAv();
+  $('nm').textContent=name+' さん';
+  $('rk').textContent=r.name;$('pt').textContent=p.total+'P';
+  $('nx').textContent=nx?`あと ${nx.need}P で${nx.name}`:'いちばん上のランクです！';
+  const md=s=>{const d=new Date(s+'T00:00:00');return (d.getMonth()+1)+'/'+d.getDate()};
+  $('period').textContent=`（${md(p.start)}〜${md(p.end)}）`;
+  $('pRead').textContent=p.read+'P';$('pAns').textContent=p.ans+'P';$('pCh').textContent=p.challenge+'P';$('pAll').textContent=p.total+'P';
+  $('left').textContent=p.challenge_left>0?`今日はあと ${p.challenge_left} 問`:'今日の3問はおわりました';
+  $('ladder').innerHTML=PTS.RANKS.slice().reverse().map((k,i,a)=>{
+    const hi=a[i+1]?a[i+1].min:null;
+    const rng=k.min<0?`${hi}Pまで`:hi!=null?`${k.min+1}〜${hi}P`:`${k.min+1}P から`;
+    return `<div class="ld ${k.name===r.name?'on':''}" style="background:${k.bg}"><span>${k.name}</span><span>${rng}</span></div>`}).join('');
+  })}catch(e){$('loading').hidden=false;$('loading').textContent='読み込めませんでした（'+e.message+'）'}
+})();
+</script>
+</body></html>

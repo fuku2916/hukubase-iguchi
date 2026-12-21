@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>申請（見本）</title>
+<link rel="stylesheet" href="style.css?v=14">
+<style>
+.top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;padding:10px 12px;background:#fff;border-bottom:1px solid #dde1e5}
+.back{font-size:17px;font-weight:700;background:var(--bg);border:0;border-radius:12px;padding:10px 14px;color:var(--ink);text-decoration:none;cursor:pointer}
+.top h1{font-size:22px;margin:0}
+.pl{display:flex;justify-content:space-between;align-items:center;background:#FDF2F8;border:1px solid #D946A8;color:#86198F;border-radius:16px;padding:10px 16px;font-weight:700;margin-bottom:12px}
+.pl b{font-size:26px}
+.kinds{display:flex;flex-direction:column;gap:10px}
+.kind{display:flex;align-items:center;gap:14px;width:100%;font:inherit;text-align:left;border-radius:20px;padding:14px 16px;cursor:pointer;border:2px solid var(--bd);background:var(--bg2);color:var(--fg)}
+.kind .ic{font-size:40px;line-height:1}
+.kind .t{font-size:20px;font-weight:800}
+.kind .s{font-size:13px;opacity:.85;margin-top:2px}
+.kind:active{filter:brightness(.95)}
+h2{font-size:18px;margin:22px 0 8px}
+.hist{display:flex;flex-direction:column;gap:6px}
+.h{background:#fff;border-radius:14px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;font-size:15px}
+.h small{display:block;color:var(--sub);font-size:12px}
+.st{font-size:13px;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap}
+.wait{background:#FFF7ED;color:#C2410C}.okk{background:#ECFDF5;color:#065F46}.ng{background:#FEF2F2;color:#B91C1C}
+.form{background:#fff;border-radius:20px;padding:16px}
+.form .head{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:800;margin-bottom:12px}
+.lbl{font-size:16px;font-weight:700;margin:14px 0 6px}
+.form input[type=date],.form input[type=time],.form textarea{width:100%;font:inherit;font-size:18px;padding:12px;border:1px solid #c9ced4;border-radius:12px}
+.opts{display:flex;flex-direction:column;gap:8px}
+.week{border:1px solid #dde1e5;border-radius:14px;padding:8px 12px;margin:10px 0 4px;background:#fafbfc}
+.week .wh{font-size:14px;font-weight:700;color:#5b6470;margin-bottom:2px}
+.week .wr{display:flex;gap:10px;padding:7px 4px;border-top:1px dashed #e3e6ea;font-size:15px;line-height:1.45}
+.week .wh+.wr{border-top:0}
+.week .wr.sel{background:var(--bg2);border-radius:10px;border-top-color:transparent;font-weight:700}
+.week .wd{flex:0 0 auto;min-width:6.6em;white-space:nowrap;font-weight:700}
+.week .wd.sun{color:#c0392b}.week .wd.sat{color:#1d5fa5}
+.week .wx{flex:1;min-width:0}
+.week .off{color:#8a929c}
+.trange{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;margin-bottom:8px}
+.trange input{flex:1;min-width:0}
+.trange span{width:3em}
+.opt{display:flex;align-items:center;gap:10px;font-size:18px;padding:12px 14px;border:2px solid #dde1e5;border-radius:14px;cursor:pointer}
+.opt input{width:22px;height:22px}
+.opt:has(input:checked){border-color:var(--bd);background:var(--bg2)}
+.photo{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px dashed #c9ced4;border-radius:16px;padding:20px;font-size:17px;font-weight:700;cursor:pointer;text-align:center}
+.photo img{max-width:100%;max-height:220px;border-radius:10px}
+.submit{width:100%;margin-top:18px;font:inherit;font-size:20px;font-weight:800;border:0;border-radius:16px;padding:16px;background:var(--fg);color:#fff;cursor:pointer}
+.note{font-size:13px;color:var(--sub);margin-top:8px;line-height:1.6}
+.done{text-align:center;padding:30px 10px}
+.done .big{font-size:60px}
+.done p{font-size:18px;line-height:1.7}
+</style>
+<script src="clinic.js"></script>
+</head><body>
+<div class="top"><a class="back" id="back" href="index.html">← もどる</a><h1>申請</h1></div>
+<div class="wrap">
+  <div class="mockbar">見本です。送っても本番には届きません。本番ではシフト管理アプリ（有給・希望休・出勤希望・遅延証明書）とタイムカード（打刻の修正）に届きます。</div>
+  <div id="home">
+    <div class="pl"><span>🌸 有給休暇の残り</span><span><b>8.5</b> 日</span></div>
+    <div class="kinds" id="kinds"></div>
+    <h2>これまでの申請</h2>
+    <div class="hist" id="hist"></div>
+    <div id="moreItems" data-s="apply"></div>
+  </div>
+  <div id="formView" hidden></div>
+</div>
+<script src="links.js?v=2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="hb.js?v=8"></script><script src="items.js"></script>
+<script>
+// 色はシフト管理アプリの REQ_TYPES と同じ（いまの色のまま、の方針）
+const KINDS=[
+ {k:'paid', ic:'🌸',t:'有給休暇',     s:'全日・午前半日・午後半日',          fg:'#86198F',bg:'#FDF2F8',bd:'#D946A8',to:'シフト管理アプリ',real:1},
+ {k:'off',  ic:'📅',t:'休みの希望',   s:'シフトを作る前に、休みたい日を伝える', fg:'#C2410C',bg:'#FFF7ED',bd:'#F97316',to:'シフト管理アプリ',real:1},
+ {k:'work', ic:'🙋',t:'出勤の希望',   s:'この日は出られます、を伝える',        fg:'#065F46',bg:'#ECFDF5',bd:'#10B981',to:'シフト管理アプリ',real:1},
+];
+let HIST=[
+ {k:'paid', d:'2026-12-26',x:'全日',st:'wait'},
+ {k:'off',  d:'2026-12-13',x:'',st:'okk'},
+];
+const ST={wait:['確認待ち','wait'],okk:['承認されました','okk'],ng:['差し戻し','ng'],
+  sending:['届けています','wait'],arrived:['届きました','okk'],dup:['申請済みの日','ng']};
+// ── 本番：HUKU BASE にログインしていれば、有給・休みの希望は本当に出す（シフト管理アプリが取り込む）──
+// ほかの3つ（出勤の希望・電車の遅延・打刻の修正）は、今はシフト管理アプリ・タイムカードから出す
+let REAL=false;
+const PAID={'全日':'paid_full','午前半日':'paid_am','午後半日':'paid_pm'};
+const PAID_LABEL={paid_full:'全日',paid_am:'午前半日',paid_pm:'午後半日'};
+const LST={sent:'sending',wish_sent:'sending',importing:'sending',imported:'arrived',duplicate:'dup',error:'ng'};
+async function loadReal(){
+  try{
+    const rows=await HB.myLeaves();
+    HIST=rows.map(r=>{
+      const head=r.type==='work_wish'?(r.time_from?hm(r.time_from)+'〜'+hm(r.time_to):''):(PAID_LABEL[r.type]||'');
+      return {k:r.type==='off'?'off':r.type==='work_wish'?'work':'paid',d:r.date,x:head+(r.memo?(head?'・':'')+r.memo:''),st:LST[r.status]||'sending'};
+    });
+  }catch(e){HIST=[]}
+  if($('formView').hidden) home();
+  // 届けている最中の申請があれば、15秒ごとに見直す（シフト管理アプリが取り込むと「届きました」に変わる）
+  clearTimeout(loadReal.t);
+  if(HIST.some(h=>h.st==='sending')) loadReal.t=setTimeout(loadReal,15000);
+}
+document.addEventListener('visibilitychange',()=>{ if(REAL&&!document.hidden) loadReal(); });
+const $=id=>document.getElementById(id);
+const K=k=>KINDS.find(x=>x.k===k);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const md=ymd=>{const d=new Date(ymd+'T00:00');return `${d.getMonth()+1}/${d.getDate()}（${'日月火水木金土'[d.getDay()]}）`};
+const today=new Date(); const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+
+function home(){
+  $('kinds').innerHTML=KINDS.map(o=>`<button class="kind" data-k="${o.k}" style="--fg:${o.fg};--bg2:${o.bg};--bd:${o.bd}">
+     <span class="ic">${o.ic}</span><span><div class="t">${o.t}</div><div class="s">${o.s}</div></span></button>`).join('');
+  $('hist').innerHTML=HIST.map(h=>{const o=K(h.k);return `<div class="h"><span>${o.ic} ${o.t}　${md(h.d)}<small>${esc(h.x)}</small></span><span class="st ${ST[h.st][1]}">${ST[h.st][0]}</span></div>`}).join('');
+}
+function form(k){
+  const o=K(k); $('home').hidden=true; $('formView').hidden=false; window.scrollTo(0,0);
+  const v=$('formView'); v.style.cssText=`--fg:${o.fg};--bg2:${o.bg};--bd:${o.bd}`;
+  let body='';
+  if(k==='paid') body=`<div class="lbl">① 休む日</div><input type="date" id="d" value="${ymd(new Date(today.getTime()+7*864e5))}">
+    <div class="lbl">② 休み方</div><div class="opts">
+     <label class="opt"><input type="radio" name="x" value="全日" checked>全日（1日）</label>
+     <label class="opt"><input type="radio" name="x" value="午前半日">午前半日（0.5日）</label>
+     <label class="opt"><input type="radio" name="x" value="午後半日">午後半日（0.5日）</label></div>`;
+  if(k==='off'||k==='work') body=`<div class="lbl">① 日にち</div><input type="date" id="d" value="${ymd(new Date(today.getTime()+14*864e5))}">
+    <div class="lbl">② ひとこと（なくてもよい）</div><textarea id="memo" rows="2" placeholder="${k==='off'?'例：家族の用事':'例：午後だけなら出られます'}"></textarea>`;
+  if(k==='train') body=`<div class="lbl">① 電車が遅れた日</div><input type="date" id="d" value="${ymd(today)}" max="${ymd(today)}" min="${ymd(new Date(today.getTime()-45*864e5))}">
+    <div class="lbl">② 遅延証明書</div>
+    <label class="photo" id="ph"><span style="font-size:42px">📷</span>写真をとる・えらぶ<small style="font-weight:400">駅でもらった紙、または鉄道会社のサイトの画面</small>
+     <input type="file" accept="image/*,application/pdf" hidden id="file"></label>
+    <div class="note">送っただけでは遅刻は消えません。事務が証明書を確かめると「電車の遅延」になります。</div>`;
+  if(k==='punch') body=`<div class="lbl">① 日にち</div><input type="date" id="d" value="${ymd(new Date(today.getTime()-864e5))}">
+    <div class="lbl">② どの打刻</div><div class="opts">
+     <label class="opt"><input type="radio" name="x" value="出勤" checked>出勤</label>
+     <label class="opt"><input type="radio" name="x" value="退勤">退勤</label></div>
+    <div class="lbl">③ 正しい時刻</div><input type="time" id="tm" value="18:45">
+    <div class="lbl">④ 理由</div><textarea id="memo" rows="2" placeholder="例：退勤を押し忘れました"></textarea>`;
+  // 本番の出勤の希望：シフト管理アプリの画面と同じコマから選ぶ
+  if(REAL&&k==='work') body=`<div id="wkScope"></div><div class="lbl">① 日にち</div><input type="date" id="d" min="${ymd(today)}" value="${ymd(new Date(today.getTime()+14*864e5))}">
+    <div class="lbl">② 勤務できる時間</div>
+    <div class="trange"><input type="time" id="tf" value="09:00" step="300"><span>から</span></div><div class="trange"><input type="time" id="tt" value="13:00" step="300"><span>まで</span></div>
+    <div class="note" id="wkSay"></div>
+    <div class="lbl">③ ひとこと（なくてもよい）</div><textarea id="memo" rows="2" placeholder="例：午後だけなら出られます"></textarea>
+    <div class="note">人手が足りないときに入れる日を伝えます。必ず入るわけではなく、管理者が確認して必要なときだけシフトに入ります。</div>`;
+  if(REAL&&k==='punch'){ location.href='shift.html#fix'; return; } // 2026-11-26 案A：打刻の修正は入口の「シフト管理」から
+  if(REAL&&!o.real){
+    const url=k==='punch'?LINKS.timecard():LINKS.shift();
+    v.innerHTML=`<div class="form"><div class="head"><span style="font-size:36px">${o.ic}</span>${o.t}</div>
+      <p style="font-size:17px;line-height:1.7">この申請は、いまは<b>${k==='punch'?'タイムカード':'シフト管理アプリ'}</b>から出してください。<br>（入口から出せるようにする準備をしています）</p>
+      <a class="submit" style="display:block;text-align:center;text-decoration:none" href="${url}">${k==='punch'?'タイムカード':'シフト管理アプリ'}を開く</a>
+      <div class="note">届け先：${o.to}</div></div>`;
+    return;
+  }
+  v.innerHTML=`<div class="form"><div class="head"><span style="font-size:36px">${o.ic}</span>${o.t}</div>${body}
+    <button class="submit" id="send">${REAL?'申請する':'申請する（見本）'}</button>
+    ${REAL?'':`<a class="submit" style="display:block;text-align:center;text-decoration:none;background:#fff;color:var(--fg);border:2px solid var(--bd)" href="${k==='punch'?LINKS.timecard():LINKS.shift()}">いまの方法で申請する（${k==='punch'?'タイムカード':'シフト管理アプリ'}を開く）</a>`}
+    <div class="note">届け先：${o.to}</div></div>`;
+  if(REAL&&k==='work') setupWork();
+  if((k==='paid'||k==='off'||k==='work')&&$('d')) setupWeek();
+  const f=$('file'); if(f) f.onchange=()=>{const x=f.files[0]; if(!x)return;
+    $('ph').innerHTML=(x.type.startsWith('image/')?`<img src="${URL.createObjectURL(x)}">`:'📄 '+esc(x.name))+'<small style="font-weight:400">押すと撮り直せます</small>'; $('ph').appendChild(f);};
+  $('send').onclick=async()=>{
+    const d=$('d').value; if(!d){alert('日にちを選んでください');return}
+    if(k==='train'&&!(f&&f.files[0])){alert('遅延証明書の写真を選んでください');return}
+    if(k==='punch'&&!$('memo').value.trim()){alert('理由を書いてください');return}
+    if(REAL&&k==='work'){
+      const tf=$('tf').value, tt=$('tt').value;
+      if(!tf||!tt){alert('勤務できる時間を入れてください');return}
+      if(tf>=tt){alert('「から」の時刻を、「まで」より前にしてください');return}
+      if(WK.closed(d)){alert('この日は休診日です。ほかの日をえらんでください');return}
+      const range=hm(tf)+'〜'+hm(tt);
+      const btn=$('send'); btn.disabled=true; btn.textContent='送っています…';
+      try{ await HB.sendLeave('work_wish', d, $('memo').value.trim(), null, WK.cur?WK.cur.scope:null, tf, tt); }
+      catch(e){ btn.disabled=false; btn.textContent='申請する'; alert('送れませんでした：'+e.message); return; }
+      v.innerHTML=`<div class="form done"><div class="big">✅</div><p><b>${o.t}</b>を申請しました<br>${md(d)}　${esc(range)} 勤務できます</p>
+        <p class="note">シフト管理アプリに届けます。届いたら、メッセージでお知らせします。<br>管理者が確認して、承認・見送りをメッセージでお知らせします。</p>
+        <button class="submit" onclick="history.back()">申請の一覧にもどる</button></div>`;
+      loadReal(); return;
+    }
+    // 2026-11-26：電車の遅延は、遅延証明書をそのままタイムカードへ（写真は縮めてから送る）
+    if(REAL&&k==='train'){
+      const btn=$('send'); btn.disabled=true; btn.textContent='送っています…';
+      try{
+        const fl=f.files[0], c=await certFile(fl);
+        await HB.sendDelayCert(d, c.kind, c.mime, c.name, c.file);
+      }catch(e){ btn.disabled=false; btn.textContent='申請する'; alert('送れませんでした：'+e.message); return; }
+      v.innerHTML=`<div class="form done"><div class="big">✅</div><p><b>${o.t}</b>の遅延証明書を送りました<br>${md(d)}</p>
+        <p class="note">タイムカードに届きました。事務が証明書を確かめると、この日の遅刻は「電車の遅延」になり、遅刻に数えなくなります。</p>
+        <button class="submit" onclick="history.back()">申請の一覧にもどる</button></div>`;
+      return;
+    }
+    const x=(document.querySelector('input[name=x]:checked')||{}).value||'';
+    const extra=k==='punch'?`${x} ${$('tm').value}`:k==='train'?'証明書を送信済み':(x||($('memo')&&$('memo').value)||'');
+    if(REAL&&o.real){
+      const btn=$('send'); btn.disabled=true; btn.textContent='送っています…';
+      try{ await HB.sendLeave(k==='paid'?PAID[x]:'off', d, k==='off'?$('memo').value.trim():''); }
+      catch(e){ btn.disabled=false; btn.textContent='申請する'; alert('送れませんでした：'+e.message); return; }
+      v.innerHTML=`<div class="form done"><div class="big">✅</div><p><b>${o.t}</b>を申請しました<br>${md(d)}　${esc(extra)}</p>
+        <p class="note">シフト管理アプリに届けます。届いたら、メッセージでお知らせします。<br>管理者が確認して、シフトに入れます。</p>
+        <button class="submit" onclick="history.back()">申請の一覧にもどる</button></div>`;
+      loadReal(); return;
+    }
+    HIST.unshift({k,d,x:extra,st:'wait'});
+    v.innerHTML=`<div class="form done"><div class="big">✅</div><p><b>${o.t}</b>を申請しました<br>${md(d)}　${esc(extra)}</p>
+      <p class="note">（見本なので、実際には送っていません）<br>結果はメッセージに届きます。</p>
+      <button class="submit" onclick="history.back()">申請の一覧にもどる</button></div>`;
+  };
+}
+// 2026-11-26：看護師は外来を1診・2診に分けずに勤務するので、「朝外来 １診」「朝外来 ２診」は「朝外来」1つにまとめて出す
+// （名前のあるとき＝みんなのシフトは、2つの診の名前をあわせる）。朝外来・昼外来・夜外来・午前手術・午後手術 の形になる
+const roomless=l=>String(l||'').replace(/[\s　]*(?:[１２12]診|⑴|⑵)$/,'').trim();
+function mergeRooms(list){
+  const out=[],by={};
+  (list||[]).forEach(s=>{const l=roomless(s.l),k=l+'|'+(s.t||'');
+    if(!by[k]){by[k]={...s,l,n:s.n?[...s.n]:s.n};out.push(by[k]);}
+    else if(s.n){by[k].n=[...new Set([...(by[k].n||[]),...s.n])];}});
+  return out;
+}
+// 遅延証明書のファイル：写真は長い辺1600pxのJPEGに縮める（シフト管理アプリと同じ）。PDFは2.5MBまで
+function certFile(fl){
+  return new Promise((ok,ng)=>{
+    const rd=new FileReader();
+    rd.onerror=()=>ng(new Error('ファイルを読めませんでした'));
+    if(fl.type==='application/pdf'||/\.pdf$/i.test(fl.name||'')){
+      if(fl.size>2500000)return ng(new Error('PDFが大きすぎます（2.5MBまで）。証明書の画面のスクリーンショットを送ってください'));
+      rd.onload=()=>ok({kind:'pdf',mime:'application/pdf',name:fl.name||'certificate.pdf',file:String(rd.result).replace(/^data:[^;]*;/,'data:application/pdf;')});
+      return rd.readAsDataURL(fl);
+    }
+    rd.onload=()=>{const im=new Image();
+      im.onerror=()=>ng(new Error('写真を読めませんでした（PDFか、ふつうの写真・スクリーンショットにしてください）'));
+      im.onload=()=>{const k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');
+        c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+        let q=0.85,u=c.toDataURL('image/jpeg',q);while(u.length>2400000&&q>0.4){q-=0.1;u=c.toDataURL('image/jpeg',q)}
+        ok({kind:'image',mime:'image/jpeg',name:(fl.name||'photo').replace(/\.[^.]+$/,'')+'.jpg',file:u})};
+      im.src=rd.result};
+    rd.readAsDataURL(fl);
+  });
+}
+// 出勤の希望：勤務できる時間の幅（○時○分から○時○分まで）を書く。
+// シフト管理の画面が2つ以上（クリニック・職種）にまたがる人だけ、どこのシフトかを選ぶ
+const hm=t=>String(t||'').replace(/^0(\d)/,'$1');
+const WK={lists:null,cur:null,closed:d=>!!(WK.cur&&(WK.cur.closed||[]).includes(d))};
+async function setupWork(){
+  const say=()=>{const tf=$('tf').value, tt=$('tt').value;
+    $('wkSay').textContent=WK.closed($('d').value)?'この日は休診日です。ほかの日をえらんでください。'
+      :(tf&&tt&&tf<tt)?`「${hm(tf)}から${hm(tt)}までは勤務できます」と伝えます。`:'「から」の時刻を、「まで」より前にしてください。';};
+  ['d','tf','tt'].forEach(id=>$(id).addEventListener('input',say)); say();
+  try{ if(!WK.lists) WK.lists=await HB.mySlots(); }catch(e){ WK.lists=[]; }
+  const L=WK.lists||[]; WK.cur=L[0]||null;
+  if(L.length>1&&$('wkScope')){
+    $('wkScope').innerHTML='<div class="lbl">どこのシフト</div><div class="opts">'+L.map((x,i)=>`<label class="opt"><input type="radio" name="wks" value="${i}" ${i?'':'checked'}>${esc(x.label||x.scope)}</label>`).join('')+'</div>';
+    document.querySelectorAll('input[name=wks]').forEach(r=>r.onchange=()=>{WK.cur=L[+r.value]; say();});
+  }
+  if($('wkSay')) say();
+}
+// ── 日にちを選ぶと、その週（月〜日）の自分のシフトを、日にちのすぐ下に出す ──
+// 本番：シフト管理アプリが置いた「公開済みのシフト」の自分の分だけ。見本：それらしい例
+const MYD={rows:null};
+const REQL={paid_full:'🌸 有給',paid_am:'🌸 有給（午前）',paid_pm:'🌸 有給（午後）',off:'📅 休みの希望',work_wish:'🙋 出勤の希望'};
+function sampleDays(){ const o={}; for(let i=-7;i<60;i++){ const x=new Date(today.getTime()+i*864e5), w=x.getDay(), dk=ymd(x);
+  if(w===0)continue; if(w===3){o[dk]={s:[{l:'午後外来',t:'15:00-19:00'}]};continue;} if(w===6){o[dk]={s:[{l:'午前外来',t:'9:00-13:00'}]};continue;}
+  if(w===1||w===4)o[dk]={s:[{l:'午前外来 １診',t:'9:30-13:00'},{l:'午後手術',t:'13:00-16:00'}]}; }
+  return [{scope:'sample',label:'見本',days:o}]; }
+async function setupWeek(){
+  if(!$('wkWeek')) $('d').insertAdjacentHTML('afterend','<div class="week" id="wkWeek"></div>');
+  const box=$('wkWeek'); box.innerHTML='<div class="wh">この週のあなたのシフト</div><div class="note">読み込み中…</div>';
+  if(!REAL) MYD.rows=sampleDays();
+  else if(!MYD.rows){ try{ MYD.rows=await HB.myDays(); }catch(e){ MYD.rows=[]; } }
+  const draw=()=>{
+    if(!$('wkWeek'))return;
+    const d=$('d').value; if(!d){ box.innerHTML=''; return; }
+    const R=MYD.rows||[];
+    let h='<div class="wh">この週のあなたのシフト</div>';
+    if(!R.length){ box.innerHTML=h+'<div class="note">まだシフトが届いていません。シフトが公開されると、ここに出ます。</div>'; return; }
+    const last=R.map(r=>Object.keys(r.days||{}).sort().pop()||'').sort().pop()||'';
+    const b=new Date(d+'T00:00'), mon=new Date(b.getFullYear(),b.getMonth(),b.getDate()-((b.getDay()+6)%7));
+    for(let i=0;i<7;i++){
+      const x=new Date(mon.getFullYear(),mon.getMonth(),mon.getDate()+i), dk=ymd(x), w=x.getDay();
+      const parts=[];
+      R.forEach(r=>{ const o=(r.days||{})[dk]; if(!o)return; const pre=R.length>1?esc(r.label||'')+'：':'';
+        if(o.c) parts.push('<span class="off">休診</span>');
+        if(o.s) parts.push(pre+mergeRooms(o.s).map(s=>esc(s.l)+(s.t?' <small>'+esc(s.t)+'</small>':'')).join('<br>'));
+        if(o.r) parts.push(REQL[o.r]||'申請あり'); });
+      const txt=parts.length?parts.join('<br>'):(dk>last?'<span class="off">まだ決まっていません</span>':'<span class="off">休み</span>');
+      h+=`<div class="wr${dk===d?' sel':''}"><span class="wd${w===0?' sun':w===6?' sat':''}">${x.getMonth()+1}/${x.getDate()}（${'日月火水木金土'[w]}）</span><span class="wx">${txt}</span></div>`;
+    }
+    box.innerHTML=h;
+  };
+  $('d').addEventListener('input',draw); $('d').addEventListener('change',draw); draw();
+}
+function showHome(){ $('formView').hidden=true; $('home').hidden=false; home(); }
+$('kinds').addEventListener('click',e=>{const b=e.target.closest('.kind'); if(b){history.pushState({},'','#'+b.dataset.k); form(b.dataset.k)}});
+$('back').addEventListener('click',e=>{if(!$('formView').hidden){e.preventDefault();history.back()}});
+window.addEventListener('popstate',()=>{const k=location.hash.slice(1); K(k)?form(k):showHome()});
+K(location.hash.slice(1))?form(location.hash.slice(1)):home();
+HB.ready.then(ok=>{ if(!ok) return;
+  REAL=true;
+  document.querySelector('.mockbar').hidden=true;
+  document.querySelector('.pl').style.display='none'; // 有給の残りは、いまはシフト管理アプリで確認
+  HIST=[]; loadReal();
+  if(!$('formView').hidden) form(location.hash.slice(1));
+});
+</script>
+<script src="fresh.js?v=1"></script>
+</body></html>

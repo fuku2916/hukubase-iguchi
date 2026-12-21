@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>お薬検索へ、移動します</title>
+<!-- この画面は、新しい住所（okusuri）に引っこしました（2026-12-07）。古い住所を開いた人を、新しい住所へ送ります。
+     ? より後ろ（?go= など）と、# より後ろ（iPhone のショートカットが渡す #t=…）は、そのまま渡します。 -->
+<script>location.replace('okusuri/'+location.search+location.hash);</script>
+<script src="clinic.js"></script>
+</head><body style="font-family:sans-serif;padding:24px;line-height:1.8">
+<p>この画面は、新しい「お薬検索」に引っこしました。</p>
+<p><a href="okusuri/" style="font-size:18px;font-weight:700">新しい「お薬検索」を開く</a></p>
+</body></html>

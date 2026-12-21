@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Q&amp;A</title>
+<link rel="stylesheet" href="style.css?v=14">
+<style>
+/* 上のバーと下の入力欄は動かさず、間の会話だけをスクロールする。
+   高さは「いま見えている画面の高さ」(dvh)。iPhoneの下のツールバーの上に収まる */
+html{height:100%;overflow:hidden}
+body{height:100vh;height:100dvh;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.top,.bar{flex:none}
+.top{display:flex;align-items:center;gap:10px;padding:10px 12px;background:#fff;border-bottom:1px solid #dde1e5}
+.back{font-size:17px;font-weight:700;background:var(--bg);border:0;border-radius:12px;padding:10px 14px;color:var(--ink);text-decoration:none}
+.top h1{font-size:22px;margin:0}
+.log{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:14px 12px;max-width:440px;width:100%;margin:0 auto}
+.hint{font-size:15px;color:var(--sub);background:#fff;border-radius:16px;padding:12px 14px;line-height:1.6}
+.msg{margin:12px 0;display:flex}
+.msg .b{max-width:85%;padding:12px 14px;border-radius:18px;font-size:17px;line-height:1.6}
+.me .b{white-space:pre-wrap}
+.me{justify-content:flex-end}.me .b{background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+.ai .b{background:#fff;border-bottom-left-radius:4px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.src{display:block;margin-top:8px;font-size:14px;color:#1f6fb2}
+.ans{white-space:pre-wrap}
+.sent{margin:8px 0 0;font-size:15px;color:#8a5a00}
+.srcs{margin-top:10px;border-top:1px solid #eef0f2;padding-top:8px}.srcs .lbl{font-size:13px;color:var(--sub)}
+.srcs small{display:block;font-size:12px;color:var(--sub)}
+.rate{display:flex;flex-wrap:wrap;gap:6px}.rate button{margin-top:10px}
+.msg .note{margin:10px 0 0;font-size:12px;color:var(--sub)}
+.dots{display:inline-flex;gap:3px;margin-right:6px}.dots i{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:pulse 1s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+.ask-admin{margin-top:10px;font-size:15px;font-weight:700;background:#fff4e0;border:1px solid #f0c98a;border-radius:12px;padding:8px 12px;color:#8a5a00}
+.bar{background:#fff;border-top:1px solid #dde1e5;padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.inner{max-width:440px;margin:0 auto}
+.status{text-align:center;font-size:15px;color:var(--sub);margin-bottom:6px}
+.status:empty{display:none}
+.status.on{color:var(--red);font-weight:700}
+/* 入力欄の中にマイク（右はし） */
+.kb{display:flex;gap:8px;align-items:center}
+.field{position:relative;flex:1;min-width:0}
+.field input{width:100%;font-size:17px;padding:13px 58px 13px 14px;border:1px solid #c9ced4;border-radius:24px;background:#fff}
+.mic{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:44px;height:44px;border:0;border-radius:50%;
+  background:var(--accent);color:#fff;font-size:22px;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.mic.on{background:var(--red);animation:pulse 1.2s infinite}
+.mic.off{background:#c9ced4}
+@keyframes pulse{50%{opacity:.6}}
+.kb .send{flex:none;height:50px;font-size:17px;font-weight:700;border:0;border-radius:25px;padding:0 18px;background:var(--ink);color:#fff;cursor:pointer}
+</style>
+<script src="clinic.js"></script>
+</head><body>
+
+<div class="top"><a class="back" href="index.html">← もどる</a><h1>Q&amp;A　AIに質問</h1></div>
+
+<div class="log" id="log">
+  <div class="hint" id="loginBox" hidden>🔑 <b>HUKU BASE にログインすると使えます</b><br>このスマホで HUKU BASE にログインしてから、もう一度この画面を開いてください。<br>
+    <a class="big-btn" id="loginBtn" style="display:block;text-align:center;margin-top:10px;padding:12px;text-decoration:none">HUKU BASE でログインする</a></div>
+  <div class="hint" id="howto">入力欄の 🎤 を押して、話しかけてください。<br>文字で打ってもかまいません。<br>HUKU BASE の掲示板と業務マニュアルから、AI係が答えを探します（20〜60秒ほど）。</div>
+  <div id="moreItems" data-s="qa"></div>
+</div>
+
+<div class="bar"><div class="inner">
+  <div class="status" id="status"></div>
+  <form class="kb" id="form">
+    <div class="field">
+      <input id="q" placeholder="ここに質問を入力" enterkeyhint="send" autocomplete="off">
+      <button type="button" class="mic" id="mic" aria-label="声で入力">🎤</button>
+    </div>
+    <button class="send">送る</button>
+  </form>
+</div></div>
+
+<script>
+const log=document.getElementById('log'), q=document.getElementById('q'),
+      mic=document.getElementById('mic'),
+      status=document.getElementById('status');
+
+function add(cls,html){
+  const d=document.createElement('div'); d.className='msg '+cls;
+  d.innerHTML='<div class="b"></div>'; d.firstChild.innerHTML=html;
+  log.appendChild(d); log.scrollTop=log.scrollHeight; return d.firstChild;
+}
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// 「**太字**」と行頭の「- 」「1. 」だけ見やすくする（HUKU BASE と同じ）
+const fmt=t=>esc(t).replace(/^#+\s*/gm,'').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/^\s*(?:[-*・])\s+/gm,'・');
+let last=null, busy=false; // 直前の質問（続けて聞くと、その続きとして聞く）
+async function ask(text){
+  text=text.trim(); if(!text||busy) return;
+  if(text.length<2){status.textContent='もう少し長く入力してください';return}
+  if(!(await AI.ready)){showLogin();return}
+  busy=true; add('me',esc(text)); q.value=''; setTimeout(()=>{q.value=''},300);
+  const wait=add('ai','<span class="dots"><i></i><i></i><i></i></span>掲示板と業務マニュアルを調べて、答えを考えています（20〜60秒ほど）');
+  try{
+    const [row,st]=await Promise.all([AI.ask(text,last&&(last.status==='answered'||last.status==='no_answer')?last.id:null),AI.status().catch(()=>null)]);
+    if(!st||!st.last_seen||Date.now()-new Date(st.last_seen).getTime()>3*60*1000)
+      wait.innerHTML='いまは AI係がお休み中です。質問は管理者に届いているので、あとで答えが届くか、管理者から連絡があります。<br><small>（このまま待つと、答えが出たらここに表示します）</small>';
+    const done=await AI.wait(row.id);
+    last=done; show(wait,done);
+  }catch(e){wait.innerHTML='送れませんでした：'+esc(e.message)+'<br>電波のよいところで、もう一度どうぞ'}
+  busy=false;
+}
+function show(el,r){
+  if(!r||r.status==='pending'||r.status==='answering'){el.innerHTML='答えが出るまで時間がかかっています。あとで HUKU BASE の掲示板でも確かめられます。';return}
+  if(r.status==='error'){el.innerHTML='うまく答えを作れませんでした。言い方を変えて、もう一度聞いてみてください。';return}
+  let h='<div class="ans">'+fmt(r.answer)+'</div>';
+  if(r.status==='no_answer') h+='<p class="sent">📩 この質問は管理者に届きました。答えがわかったら、掲示板に載せてもらえます。</p>';
+  const src=[...(r.sources||[])].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  if(src.length) h+='<div class="srcs"><div class="lbl">もとにした資料（新しい順）</div>'+src.map(s=>
+    (s.post_id?`<a class="src" href="${LINKS.post(s.post_id)}">📖 ${esc(s.title)}</a>`:`<span class="src">📘 ${esc(s.title)}</span>`)+
+    ((s.date||s.author)?`<small>${[s.date&&s.date.slice(0,10).replaceAll('-','/'),s.author&&esc(s.author)].filter(Boolean).join('・')}</small>`:'')).join('')+'</div>';
+  if(r.status==='answered') h+=`<div class="rate"><button class="ask-admin" data-id="${r.id}" data-r="1">👍 役に立った</button><button class="ask-admin" data-id="${r.id}" data-r="-1">答えが違う → 管理者に知らせる</button></div>`;
+  h+='<p class="note">AIの答えは間違えることがあります。大事なことは、もとの資料や管理者に確かめてください。</p>';
+  el.innerHTML=h; log.scrollTop=log.scrollHeight;
+}
+log.addEventListener('click',async e=>{const b=e.target.closest('.rate button');if(!b)return;
+  try{await AI.rate(b.dataset.id,+b.dataset.r);b.parentNode.innerHTML=b.dataset.r==='-1'?'✓ 管理者に届けました。マニュアルの改善に使います':'✓ ありがとうございます'}catch(x){status.textContent='送れませんでした：'+x.message}});
+function showLogin(){document.getElementById('loginBox').hidden=false;document.getElementById('howto').hidden=true}
+document.getElementById('form').addEventListener('submit',e=>{e.preventDefault();ask(q.value)});
+
+// 音声入力（Chrome・Android・iPhone の Safari で使える）
+// iPhone では「同じ聞き取り係を使い回す」と2回目から文字が返ってこないことがあるので、毎回新しく作る。
+// また、iPhone は「確定」の合図を出さずに終わることがあるので、終わった時点で聞き取れた文字を使う。
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null, listening=false, heard='', sent=false, gotAudio=false, guard=null;
+const say=(t,on)=>{status.className='status'+(on?' on':''); status.textContent=t};
+if(!SR){
+  mic.classList.add('off');
+  mic.addEventListener('click',()=>{say('キーボードのマイク（🎤）で話して入力してください');q.focus()});
+}else{
+  mic.addEventListener('pointerdown',e=>e.preventDefault()); // 押したときに入力欄へカーソルが移らないように
+  mic.addEventListener('click',()=>listening?stopNow():start());
+}
+function start(){
+  q.blur(); // キーボードを閉じてから聞く（キーボードの音声入力とぶつからないように）
+  heard=''; sent=false; gotAudio=false; q.value='';
+  rec=new SR(); rec.lang='ja-JP'; rec.interimResults=true; rec.continuous=false;
+  rec.onaudiostart=rec.onsoundstart=rec.onspeechstart=()=>{gotAudio=true};
+  rec.onresult=e=>{
+    if(!listening||sent) return; // 送ったあとに遅れて届く文字は使わない（入力欄に残ってしまうので）
+    let t=''; for(const r of e.results) t+=r[0].transcript;
+    heard=t; q.value=t; say('● '+t,true);
+    if(e.results[e.results.length-1].isFinal) finish();
+  };
+  rec.onerror=e=>{
+    if(e.error==='aborted') return;
+    reset();
+    say(e.error==='not-allowed'?'マイクの使用が許可されていません（設定 → Safari → マイク）':
+        e.error==='audio-capture'?'マイクが使えません（電話中などで、ほかのアプリが使っているかもしれません）':
+        e.error==='no-speech'?'声が聞こえませんでした。もう一度どうぞ':'聞き取れませんでした。もう一度どうぞ');
+  };
+  rec.onend=()=>finish(true);
+  listening=true; mic.classList.add('on');
+  say('● 話してください（🎤をもう一度押すと止まります）',true);
+  try{rec.start()}catch(_){reset();say('マイクを使えませんでした。もう一度どうぞ');return}
+  // 電話中などでマイクが使えないと、iPhone は何も知らせずに止まったままになるので、5秒たっても音を拾えなければやめる
+  clearTimeout(guard);
+  guard=setTimeout(()=>{if(listening&&!gotAudio&&!heard){reset();say('声が聞こえないので止めました（電話中は、マイクが使えないことがあります）')}},6000);
+}
+// 聞き取りをやめて、マイクを元の青にもどす（何も送らない）
+function reset(){
+  clearTimeout(guard); listening=false; mic.classList.remove('on');
+  if(rec){rec.onresult=rec.onend=rec.onerror=rec.onaudiostart=rec.onsoundstart=rec.onspeechstart=null; try{rec.abort()}catch(_){}}
+}
+// 赤いマイクを押したとき：聞き取れた文字があれば送る。なければ、そのまま止める
+function stopNow(){
+  if(heard.trim()&&!sent){if(rec){try{rec.stop()}catch(_){}} finish(); return}
+  reset(); say('');
+}
+function finish(ended){
+  if(!listening&&ended) return;
+  clearTimeout(guard); listening=false; mic.classList.remove('on');
+  if(!ended&&rec){try{rec.stop()}catch(_){}}
+  if(rec&&!ended) rec.onresult=null;
+  if(heard.trim()&&!sent){sent=true; say(''); ask(heard)}
+  else if(!heard.trim()&&ended&&status.classList.contains('on')) say('声が聞こえませんでした。もう一度どうぞ');
+}
+</script>
+<script>
+// iPhone でキーボードが出ているときだけ、キーボードの上までの高さにする（閉じたら元にもどす）
+(()=>{const vv=window.visualViewport;if(!vv)return;const b=document.body;
+const fit=()=>{if(vv.height<innerHeight-120){b.style.height=vv.height+'px';scrollTo(0,0);log.scrollTop=log.scrollHeight}else b.style.height=''};
+vv.addEventListener('resize',fit);})();
+</script>
+<script src="links.js?v=1"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="hb.js?v=8"></script><script src="ai.js?v=2"></script><script src="items.js"></script>
+<script>
+document.getElementById('loginBtn').href=LINKS.board();
+AI.ready.then(ok=>{if(!ok)showLogin()});
+</script>
+<script src="fresh.js?v=1"></script>
+</body></html>

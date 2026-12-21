@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>スタッフ入口</title>
+<link rel="stylesheet" href="style.css?v=14">
+<style>
+.edit-bar{display:flex;gap:8px;margin:0 0 10px}
+.edit-bar button,.ibtn{font:inherit;font-size:15px;font-weight:700;border:2px solid #cfd6dc;background:#fff;border-radius:12px;padding:8px 12px;cursor:pointer}
+.ibtn.del{color:#C62828;border-color:#f3b4b4}
+.rowwrap{position:relative}
+.rowtools{display:flex;gap:6px;margin:-4px 0 10px 8px}
+.form{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px}
+.form label{display:block;font-weight:700;margin-top:8px;font-size:15px}
+.form input,.form textarea{display:block;width:100%;box-sizing:border-box;font:inherit;font-size:17px;padding:10px;border:2px solid #cfd6dc;border-radius:10px;margin-top:4px}
+.form textarea{min-height:120px}
+.form small{color:var(--sub);font-weight:400}
+.err{color:#C62828;font-weight:700}
+</style>
+</head><body>
+<div class="top"><a class="back" href="index.html" id="backLink">← もどる</a><h1 id="h1"></h1></div>
+<div class="wrap" id="main"><p>読みこんでいます…</p></div>
+<script src="clinic.js"></script>
+<script src="login.js?v=3"></script><script src="links.js?v=2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="hb.js?v=8"></script>
+<script>
+// こころがけ・仕事に必要な知識・ツール・申請・Q&A の中身を出す。管理者は、ここで追加・直す・削除ができる。
+// こころがけ（おはなし）は quiz_stories 表、ほかは portal_items 表。どちらも「管理者だけが書ける」決まりがデータベースにある。
+const Q=new URLSearchParams(location.search), S=Q.get('s')||'knowledge', ID=Q.get('id');
+const SEC={kokoro:'こころがけ',knowledge:'仕事に必要な知識',tools:'ツール',apply:'申請',qa:'Q&A'};
+const BACK={apply:'apply.html',qa:'qa.html'};
+const $=id=>document.getElementById(id), main=$('main');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const para=s=>esc(s).split(/\n+/).filter(Boolean).map(t=>`<p>${t}</p>`).join('');
+// 住所は、同じ入口の中（相対の住所）か https のものだけを受けつける
+const safeUrl=u=>{u=String(u||'').trim();return /^(https:\/\/|[a-z0-9][a-z0-9._\-\/]*(\.html)?([?#].*)?$)/i.test(u)&&!/^javascript:/i.test(u)?u:''};
+$('h1').textContent=SEC[S]||'スタッフ入口'; document.title=$('h1').textContent;
+if(ID) $('backLink').href='list.html?s='+S; else if(BACK[S]) $('backLink').href=BACK[S];
+let ADMIN=false, EDIT=false, ITEMS=[];
+
+async function load(){
+  if(S==='kokoro'){
+    ITEMS=HB.must(await HB.db.from('quiz_stories').select('id,title,story,lesson,note').order('id'));
+  }else{
+    ITEMS=HB.must(await HB.db.from('portal_items').select('*').eq('section',S).order('sort_order').order('created_at'));
+  }
+}
+function viewOne(){
+  const x=ITEMS.find(i=>String(i.id)===ID);
+  if(!x){main.innerHTML='<p>見つかりませんでした。</p>';return}
+  main.innerHTML=S==='kokoro'
+    ?`<div class="paper"><h2>${esc(x.title)}</h2>${para(x.story)}${x.lesson?`<div class="lesson">💡 ${esc(x.lesson)}</div>`:''}${x.note?`<p style="font-size:13px;color:var(--sub)">${esc(x.note)}</p>`:''}</div>`
+    :`<div class="paper"><h2>${esc(x.icon||'')} ${esc(x.title)}</h2>${para(x.body)}</div>`;
+}
+function rowHTML(x){
+  if(S==='kokoro') return `<a class="row" href="list.html?s=kokoro&id=${x.id}"><span class="ic">📖</span><span><div class="tt">${esc(x.title)}</div></span></a>`;
+  const u=safeUrl(x.url);
+  return `<a class="row" href="${u?esc(u):'list.html?s='+S+'&id='+x.id}"><span class="ic">${esc(x.icon||'📄')}</span><span><div class="tt">${esc(x.title)}</div>${x.body&&u?`<small>${esc(x.body)}</small>`:''}</span></a>`;
+}
+async function viewList(){
+  let h='';
+  if(ADMIN) h+=`<div class="edit-bar"><button id="tgl">${EDIT?'✅ 直すのを終わる':'✏️ 追加・直す・削除（管理者）'}</button></div>`;
+  if(EDIT) h+=`<div id="formBox"></div><button class="big-btn" id="addBtn" style="margin:0 0 14px">＋ 新しく追加する</button>`;
+  if(S==='kokoro'&&!EDIT){
+    try{const t=HB.must(await HB.db.rpc('quiz_story_of_day'));
+      if(t) h+=`<div class="paper"><div style="font-size:14px;color:var(--sub)">今日のおはなし</div><h2>${esc(t.title)}</h2>${para(t.story)}${t.lesson?`<div class="lesson">💡 ${esc(t.lesson)}</div>`:''}</div><div class="sec">これまでのおはなし（${ITEMS.length}話）</div>`;
+    }catch(e){}
+  }
+  h+=ITEMS.length?ITEMS.map(x=>`<div class="rowwrap">${rowHTML(x)}${EDIT?`<div class="rowtools"><button class="ibtn" data-ed="${x.id}">直す</button><button class="ibtn del" data-del="${x.id}">削除</button></div>`:''}</div>`).join('')
+    :'<p>まだありません。'+(ADMIN?'「追加・直す・削除」から足せます。':'')+'</p>';
+  main.innerHTML=h;
+  if($('tgl')) $('tgl').onclick=()=>{EDIT=!EDIT;viewList()};
+  if($('addBtn')) $('addBtn').onclick=()=>form(null);
+  main.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>form(ITEMS.find(i=>String(i.id)===b.dataset.ed)));
+  main.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>del(ITEMS.find(i=>String(i.id)===b.dataset.del)));
+}
+function form(x){
+  const k=S==='kokoro';
+  $('formBox').innerHTML=`<form class="form" id="f"><b>${x?'直す':'新しく追加する'}</b>
+    ${k?'':`<label>しるし（絵文字1つ）<input name="icon" maxlength="4" value="${esc(x?x.icon:'📄')}"></label>`}
+    <label>題名<input name="title" required value="${esc(x?x.title:'')}"></label>
+    ${k?`<label>おはなし<textarea name="story" required>${esc(x?x.story:'')}</textarea></label>
+         <label>教訓 <small>（なくてもよい）</small><textarea name="lesson" style="min-height:60px">${esc(x?x.lesson:'')}</textarea></label>
+         <label>出典など <small>（なくてもよい）</small><input name="note" value="${esc(x?x.note:'')}"></label>`
+       :`<label>説明 <small>（開く先が無いときは、この文を読む画面になります）</small><textarea name="body">${esc(x?x.body:'')}</textarea></label>
+         <label>開く先の住所 <small>（なくてもよい。例：nissu.html、https://…）</small><input name="url" value="${esc(x?x.url:'')}"></label>
+         <label>ならび順 <small>（小さい数ほど上）</small><input name="sort_order" type="number" value="${x?x.sort_order:(ITEMS.length+1)*10}"></label>`}
+    <p class="err" id="ferr"></p>
+    <button class="big-btn" type="submit">保存する</button>
+    <button class="big-btn" type="button" id="fcancel" style="background:#fff;color:var(--fg);border:2px solid #cfd6dc">やめる</button></form>`;
+  $('fcancel').onclick=()=>{$('formBox').innerHTML=''};
+  $('formBox').scrollIntoView({behavior:'smooth'});
+  $('f').onsubmit=async e=>{e.preventDefault();const fd=Object.fromEntries(new FormData(e.target));
+    try{
+      if(k){
+        const row={title:fd.title.trim(),story:fd.story.trim(),lesson:fd.lesson.trim()||null,note:fd.note.trim()||null};
+        if(x) HB.must(await HB.db.from('quiz_stories').update(row).eq('id',x.id));
+        else{row.id=(ITEMS.reduce((m,i)=>Math.max(m,i.id),0))+1;HB.must(await HB.db.from('quiz_stories').insert(row))}
+      }else{
+        if(fd.url.trim()&&!safeUrl(fd.url)) throw new Error('開く先の住所は「https://…」か、入口の中のページ名にしてください');
+        const row={section:S,icon:fd.icon.trim()||null,title:fd.title.trim(),body:fd.body.trim()||null,url:fd.url.trim()||null,sort_order:parseInt(fd.sort_order,10)||0,updated_at:new Date().toISOString()};
+        if(x) HB.must(await HB.db.from('portal_items').update(row).eq('id',x.id));
+        else HB.must(await HB.db.from('portal_items').insert(row));
+      }
+      await load(); viewList();
+    }catch(er){$('ferr').textContent='保存できませんでした：'+er.message}};
+}
+async function del(x){
+  if(!x||!confirm('「'+x.title+'」を削除します。もとに戻せません。よろしいですか？')) return;
+  try{HB.must(await HB.db.from(S==='kokoro'?'quiz_stories':'portal_items').delete().eq('id',x.id));await load();viewList()}
+  catch(er){alert('削除できませんでした：'+er.message)}
+}
+(async()=>{
+  if(!SEC[S]){main.innerHTML='<p>この画面はありません。</p>';return}
+  if(!(await HB.ready)){main.innerHTML='<p>ログインすると見られます。</p>';return}
+  try{const me=await HB.me();ADMIN=!!(me&&me.role==='admin');await load();ID?viewOne():viewList()}
+  catch(e){main.innerHTML='<p class="err">読みこめませんでした：'+esc(e.message)+'</p>'}
+})();
+</script>
+</body></html>

@@ -1,132 +1,133 @@
-<!DOCTYPE html>
-<html lang="ja">
-<head>
-<meta charset="UTF-8">
-<meta name="robots" content="noindex,nofollow">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HUKU BASE</title>
-<!-- 設定ファイル（クリニック名・Supabase の接続先・アプリ一覧）。クリニックごとに書きかえるのはこのファイルだけ -->
-<script src="config.js"></script>
-<!-- Supabase に接続するための部品（クラウドから読み込む） -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>スタッフ入口（見本）</title>
+<link rel="stylesheet" href="style.css?v=15">
 <style>
-/* 見た目は駅前の「スタッフ入口」(fukumimi-portal) とそろえています */
-:root{
-  --bg:#e6f4e8; --dot:#c4e2c9; --tile:#ffffff; --tile-press:#eef6ef;
-  --ink:#1f2328; --sub:#5b6470; --accent:#3aa7e8; --red:#e5484d;
-}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0}
-body{
-  background:var(--bg) radial-gradient(var(--dot) 1px,transparent 1.2px) 0 0/16px 16px;
-  color:var(--ink);
-  font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
-  min-height:100vh;
-}
-.wrap{max-width:440px;margin:0 auto;padding:max(10px,env(safe-area-inset-top)) 10px max(20px,env(safe-area-inset-bottom));
-  display:flex;flex-direction:column;gap:10px}
-.card{background:var(--tile);border-radius:22px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
-a.card{display:block;color:inherit;text-decoration:none}
-a.card:active{background:var(--tile-press)}
-/* 上の段：クリニック名のカード＋天気 */
-.row1{display:grid;grid-template-columns:1fr 112px;gap:10px;height:150px}
-.board{overflow:hidden}
-.board h2{margin:0 0 4px;font-size:26px;font-weight:700;letter-spacing:.02em}
-.board .clinic{display:inline-block;background:var(--accent);color:#fff;font-weight:700;font-size:15px;border-radius:999px;padding:3px 14px;margin-bottom:6px}
-.board p{margin:0;font-size:14px;line-height:1.5;color:var(--sub)}
-.weather{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 6px}
-.wbox{background:#fff;border-radius:12px;padding:6px;width:100%}
-.wrow{display:flex;justify-content:space-between;align-items:center;font-size:13px;padding:2px}
-.wrow .ic{font-size:20px}
-.temps{display:flex;gap:4px;margin-top:6px}
-.temps span{flex:1;text-align:center;color:#fff;font-weight:700;font-size:13px;border-radius:6px;padding:2px 0}
-.hi{background:#e5484d}.lo{background:#3b82f6}
-/* アプリのボタン：3列の四角いタイル */
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.tile{aspect-ratio:1/1.05;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px 4px!important;text-align:center}
-.tile .em{font-size:52px;line-height:1}
-.tile .lb{font-size:14px;font-weight:700;line-height:1.3}
-.empty{grid-column:1/-1;text-align:center;color:var(--sub)}
-.note{color:var(--sub);font-size:11px;text-align:center;margin:4px 0 0}
+/* ボタンが画面に収まっているあいだは、画面全体を動かさない（スクロールしない） */
+html.lock,html.lock body{height:100%;overflow:hidden;overscroll-behavior:none}
+html.lock body{position:fixed;inset:0;min-height:0}
+/* 天気の欄の下の地名は、はみ出して半分だけ見えるので出さない */
+.home .wplace{display:none}
+/* 右上：自分のアイコン（シフト管理アプリと同じ）・ランク・チャレンジ。背景はランクの色 */
+.home .row1{display:grid;grid-template-columns:1fr 112px;gap:10px;flex:0 0 auto;height:clamp(150px,25dvh,210px)}
+.home .row1 .board{max-height:none;height:100%}
+.home .row1 .board p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mecard{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:4px;padding:8px 6px!important;text-align:center;background:#3aa7e8;color:#fff;overflow:hidden}
+.mecard a{color:inherit;text-decoration:none}
+.av{flex:0 0 auto;width:clamp(56px,9dvh,80px);height:clamp(56px,9dvh,80px);border-radius:50%;display:block}
+.rk{display:block;line-height:1.2;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+.rk small{display:block;font-size:11px;font-weight:700}
+.rk b{display:block;font-size:15px}
+.rk span{font-size:15px;font-weight:800}
+.chal{display:block;width:100%;background:linear-gradient(#FFE066,#F59F00);color:#7a2e00!important;font-weight:800;font-size:12px;line-height:1.25;border-radius:10px;padding:5px 2px;box-shadow:0 2px 0 #c76b00}
+.chal:active{transform:translateY(1px);box-shadow:0 1px 0 #c76b00}
+#ptsBadge{display:none}
+.home .qcard h2{margin-right:0}
 </style>
-</head>
-<body>
-<div class="wrap">
+<script src="clinic.js"></script>
+</head><body class="home"><div class="wrap">
+
+<button class="mockbar mock-tag" id="mockTag" title="表示するデータを切り替える">見本</button>
+<div class="rm-panel" id="rmPanel" hidden>
+  <b>表示するデータ（試験用）</b>
+  <label><input type="radio" name="rmsrc" value="0"> 見本のデータ（作りもの）</label>
+  <label><input type="radio" name="rmsrc" value="1"> 本物のデータ（Box の控え）</label>
+  <div id="rmWho"><div style="margin-top:8px">だれとして見るか</div><select id="rmMe"></select></div>
+  <p class="note">本番には一切つながず、Box の毎朝のバックアップを読むだけです。変えたことはこの端末の中だけに覚えます。</p>
+  <button class="big-btn" id="rmApply" style="margin-top:8px;padding:10px">この内容で表示する</button>
+</div>
 
 <div class="row1">
-  <div class="card board">
-    <h2>HUKU BASE</h2>
-    <span class="clinic" id="clinic"></span>
-    <p>下のボタンから、使いたいアプリを開いてください。</p>
+<a class="card board" href="page.html?p=board">
+  <h2>本日の掲示板</h2>
+  <div class="bbody" id="boardBody">
+  <b>【いぐち】</b>
+  <p>・本日、クラーク１名欠勤です。</p>
+  <p>・３月９日から１０日まで、○○先生が学会参加のため休診です。</p>
+  <b>【全体】</b>
+  <p>・年度末調整の書類は１２月１０日までに事務室の封筒に入れてください。</p>
   </div>
-  <a class="card weather" id="wlink" href="https://weathernews.jp/onebox/tenki/kyoto/26102/" target="_blank" rel="noopener">
+  <span class="more">続きを見る ›</span>
+</a>
+<div class="card mecard" id="meCard">
+  <a class="av" id="meAv" href="me.html" aria-label="マイページ（ランク・ログアウト）"></a>
+  <a class="rk" href="me.html"><small>現在のランク</small><b id="meRank">ブルー</b><span id="mePts">0P</span></a>
+  <a class="chal" href="challenge.html">ポイントアップ<br>チャレンジ</a>
+</div>
+</div>
+
+<div class="row2">
+  <a class="card qcard" href="quiz.html">
+    <h2 id="qName">○○さんへの質問</h2>
+    <p id="qText">Q：電話で検査費用を聞かれたら、今もこの金額で案内していますか？（コロナ1,600円、インフル1,000円程度）</p>
+    <span class="pts" id="ptsBadge">0P</span>
+  </a>
+  <a class="card weather" id="wlink" href="weather.html">
     <div class="wbox" id="wbox"><div class="wrow">読み込み中…</div></div>
+    <div class="wplace" id="wplace"></div>
   </a>
 </div>
 
-<div class="grid" id="apps"></div>
-<p class="note" id="source"></p>
-
+<div class="grid">
+  <a class="card tile" id="tBoard" href="page.html?p=board"><span class="em">📋</span><span class="lb">掲示板</span></a>
+  <a class="card tile" id="tManual" href="page.html?p=manual"><span class="em">📖</span><span class="lb">業務マニュアル</span></a>
+  <a class="card tile" id="tShift" href="page.html?p=shift"><img class="em-img" src="icon-shift.png" alt="📅"><span class="lb">シフト管理</span></a>
+  <a class="card tile" href="list.html?s=kokoro"><span class="em">💗</span><span class="lb">こころがけ</span></a>
+  <a class="card tile" href="list.html?s=knowledge"><span class="em">🎓</span><span class="lb">仕事に必要な<br>知識</span></a>
+  <a class="card tile" id="tMsg" href="messages.html"><span class="badge" id="msgBadge" hidden></span><span class="em">✉️</span><span class="lb">メッセージ</span></a>
+  <a class="card tile" href="okusuri/"><span class="em">💊</span><span class="lb">お薬検索</span></a>
+  <a class="card tile" href="list.html?s=tools"><span class="em">🧰</span><span class="lb">ツール</span></a>
+  <a class="card tile" href="apply.html"><span class="em">📝</span><span class="lb">申請</span></a>
+  <a class="card tile qa" href="qa.html"><span class="em">🎤</span><span class="lb">Q&amp;A</span></a>
 </div>
 
+</div>
+<script src="login.js?v=3"></script><script src="real.js?v=2"></script><script src="inbox-data.js?v=2"></script><script src="points.js?v=2"></script><script src="me.js?v=3"></script><script src="links.js?v=2"></script>
 <script>
-// ===== ここから下は、ふだん書きかえる必要はありません =====
-const cfg = window.HUKUBASE_CONFIG || {};
-document.getElementById('clinic').textContent = cfg.clinicName || '';
-document.getElementById('clinic').hidden = !cfg.clinicName;
-document.title = 'HUKU BASE' + (cfg.clinicName ? '｜' + cfg.clinicName : '');
-
-// アプリの一覧を、3列のタイルにして並べる
-function show(apps, sourceText) {
-  const box = document.getElementById('apps');
-  box.innerHTML = '';
-  const list = (apps || [])
-    .filter(a => a.visible !== false)
-    .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
-  if (list.length === 0) {
-    box.innerHTML = '<div class="card empty">まだアプリが登録されていません。</div>';
-  }
-  for (const a of list) {
-    const el = document.createElement('a');
-    el.className = 'card tile';
-    el.href = a.url;
-    const icon = document.createElement('span'); icon.className = 'em'; icon.textContent = a.icon || '📱';
-    const name = document.createElement('span'); name.className = 'lb'; name.textContent = a.name;
-    el.append(icon, name);
-    if (a.description) el.title = a.description;
-    box.appendChild(el);
-  }
-  document.getElementById('source').textContent = sourceText;
-}
-
-// Supabase が設定されていれば、そこからアプリ一覧を読む。
-// 設定されていない・読めないときは config.js の一覧を使う。
-async function load() {
-  const url = cfg.supabaseUrl, key = cfg.supabaseAnonKey;
-  if (url && key && window.supabase) {
-    try {
-      const db = window.supabase.createClient(url, key);
-      const { data, error } = await db
-        .from('hukubase_apps')
-        .select('name, url, icon, description, sort_order, visible')
-        .eq('visible', true)
-        .order('sort_order');
-      if (error) throw error;
-      show(data, '');
-      return;
-    } catch (e) {
-      console.warn('Supabase から読めなかったので config.js の一覧を使います', e);
-      show(cfg.apps, '（データベースに接続できなかったため、予備の一覧を表示しています）');
-      return;
-    }
-  }
-  show(cfg.apps, '');
-}
-load();
-
-// 天気（スタッフ入口と同じしくみ）。場所は config.js の weather で変えられる。初期値は京都市上京区
-const P = cfg.weather || { lat: 35.0294, lon: 135.7556, link: 'https://weathernews.jp/onebox/tenki/kyoto/26102/' };
-if (P.link) document.getElementById('wlink').href = P.link;
+// ── 試験用：見本のデータ／本物のデータ（Box の控え）の切り替え ──
+(()=>{
+  const tag=document.getElementById('mockTag'),pan=document.getElementById('rmPanel'),sel=document.getElementById('rmMe');
+  if(!RM.has){tag.title='本番のアプリとはつながっていません（天気だけ実際の予報）';tag.onclick=()=>alert('本物のデータのファイル（real-data.js）がありません');return}
+  if(RM.on){tag.textContent='本物（控え）';tag.style.background='#E8F5E9';tag.style.borderColor='#2F7D5B';tag.style.color='#1F5F3F'}
+  sel.innerHTML=RM.people.map(p=>`<option value="${p.code}" ${RM.me&&p.code===RM.me.code?'selected':''}>${p.unit}　${p.name}${p.hasBase?'':'（HUKU BASE なし）'}</option>`).join('');
+  document.querySelector(`input[name=rmsrc][value="${RM.on?1:0}"]`).checked=true;
+  tag.onclick=()=>{pan.hidden=!pan.hidden};
+  document.getElementById('rmApply').onclick=()=>{RM.set('portal_mock_real',document.querySelector('input[name=rmsrc]:checked').value);RM.set('portal_mock_me',sel.value);location.reload()};
+  if(!RM.on||!RM.me) return;
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  // 本日の掲示板：自分の院と本部（全体）の新しいもの
+  const grp=[['いぐち','いぐち'],['本部','全体']].map(([b,l])=>{const xs=RM.myBoard.filter(x=>x.badge===b).slice(0,2);
+     return xs.length?`<b>【${l}】</b>`+xs.map(x=>`<p>・${esc(x.title)}<span style="color:var(--sub)">（${rmDate(x.at)}）</span>${RM.isRead(x.id)?'':' <b style="color:var(--red)">●</b>'}</p>`).join(''):''}).join('');
+  document.getElementById('boardBody').innerHTML=grp||'<p>新しい掲示はありません</p>';
+  // ○○さんへの質問：自分の職種の質問（優先度の高い順の先頭）
+  const q=(REAL.quiz[RM.me.job]||[])[0];
+  document.getElementById('qText').textContent=q?'Q：'+q.q.split(/\s*①/)[0]:'いまは質問がありません';
+})();
+// ○○さんへの質問：ログインした人の名前（見本では「だれとして見るか」で選んだ人）と、ポイント
+(()=>{const n=(typeof RM!=='undefined'&&RM.me)?(RM.me.family||RM.me.name.split(/[\s　]/)[0]):'山田';
+  document.getElementById('qName').textContent=n+'さんへの質問';
+  const b=document.getElementById('ptsBadge');const show=()=>PTS.paint(b);show();window.addEventListener('pageshow',show)})();
+// 右上のカード：アイコン・ランク・ポイント（ログインしていなければ見本の数字）
+function showMe(p,av,name){const r=PTS.rank(p),c=document.getElementById('meCard');c.style.background=r.bg;c.style.color=r.fg;
+  document.getElementById('meRank').textContent=r.name;document.getElementById('mePts').textContent=p+'P';
+  if(av!==undefined)document.getElementById('meAv').innerHTML=ME.avatarHTML(av,name,document.getElementById('meAv').offsetWidth||72)}
+showMe(PTS.total(),{icon:'🍓',color:'#DB2777'},'山田 花子');
+// 掲示板・業務マニュアル・シフト管理は、本番のアプリのその画面へ直接飛ぶ
+document.getElementById('tBoard').href=LINKS.board();
+document.getElementById('tManual').href=LINKS.manual();
+document.getElementById('tShift').href='shift.html'; // 2026-11-26 案A：入口の中のシフト管理（シフト管理アプリへは飛ばない）
+// メッセージの未読数（2つの受信箱の合計）
+function showUnread(){const n=(window.REAL_UNREAD!=null?REAL_UNREAD:unreadCount()),b=document.getElementById('msgBadge');b.textContent=n;b.hidden=!n}
+showUnread(); window.addEventListener('pageshow',showUnread);
+// 院ごとの場所（見本では URL の ?in=kamigyo で上京区に切り替え）
+const PLACES={
+  shimogyo:{name:'駅前（京都市下京区）',lat:34.9875,lon:135.7593,wn:'https://weathernews.jp/onebox/tenki/kyoto/26106/'},
+  kamigyo:{name:'いぐち・みずたに（京都市上京区）',lat:35.0294,lon:135.7556,wn:'https://weathernews.jp/onebox/tenki/kyoto/26102/'}
+};
+const P=PLACES.kamigyo;
+document.getElementById('wplace').textContent=P.name.replace(/（.*）/,'');
+document.getElementById('wlink').href='weather.html?in=kamigyo';
 const ICON=(c,day)=>c<=1&&!day?'🌙':c===2&&!day?'☁️':c===0?'☀️':c<=2?'🌤️':c===3?'☁️':c<=48?'🌫️':c<=67?'🌧️':c<=77?'🌨️':c<=82?'🌦️':c<=86?'🌨️':'⛈️';
 fetch(`https://api.open-meteo.com/v1/forecast?latitude=${P.lat}&longitude=${P.lon}&hourly=weather_code,temperature_2m,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FTokyo&forecast_days=2`)
 .then(r=>r.json()).then(d=>{
@@ -140,5 +141,50 @@ fetch(`https://api.open-meteo.com/v1/forecast?latitude=${P.lat}&longitude=${P.lo
    `<div class="temps"><span class="hi">${Math.round(d.daily.temperature_2m_max[0])}℃</span><span class="lo">${Math.round(d.daily.temperature_2m_min[0])}℃</span></div>`;
 }).catch(()=>{document.getElementById('wbox').innerHTML='<div class="wrow">天気を読めません</div>'});
 </script>
-</body>
-</html>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="hb.js?v=8"></script>
+<script>
+// ── HUKU BASE にログインしていれば、本物の名前・掲示板・メッセージの未読数を出す（読むだけ） ──
+// ログインしていなければ、見本のまま（掲示板の欄に「ログインすると本物が出ます」と添える）
+(async()=>{
+  const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const body=document.getElementById('boardBody');
+  if(!(await HB.ready)){
+    body.insertAdjacentHTML('afterbegin','<p style="color:var(--sub);font-size:13px;margin:0 0 4px">※見本です（HUKU BASE にログインすると本物が出ます）</p>');
+    return;
+  }
+  // 2026-11-27：前に読んだ内容（掲示板・名前・未読数・右上のアイコン）をすぐ出し、新しいのが届いたら入れかえる
+  document.getElementById('mockTag').hidden=true;
+  document.getElementById('tMsg').href=LINKS.baseMsg();
+  ME.loadSWR(x=>{if(!x)return;showMe(x.points.total,x.avatar,x.me&&x.me.display_name)}).catch(()=>{});
+  const paint=v=>{
+    if(v.family) document.getElementById('qName').textContent=v.family+'さんへの質問';
+    body.innerHTML=v.html;
+    dispatchEvent(new Event('resize')); // 行数が変わったので、画面に収まるかを測り直す
+    if(v.mine){const u=LINKS.boardOf(v.mine);document.querySelector('.card.board').href=u;document.getElementById('tBoard').href=u}
+    window.REAL_UNREAD=v.unread; showUnread();
+  };
+  try{
+    await HB.swr('top',async()=>{
+      const [me,boards,unread]=await Promise.all([HB.me(),HB.boards(),HB.unreadMessages()]);
+      // 掲示板：自分の院を先に、全体をあとに。それぞれ新しい2件
+      const isAll=b=>/全体|本部/.test(b.name);
+      const list=[...boards].sort((a,b)=>isAll(a)-isAll(b)||a.sort_order-b.sort_order);
+      const mine=list.find(b=>!isAll(b))||list[0];
+      const per=await Promise.all(list.map(b=>HB.posts(b.id,list.length>2?1:2))); // 掲示板が3つ以上見える人（管理者）は1件ずつ
+      const md=s=>{const d=new Date(s);return (d.getMonth()+1)+'/'+d.getDate()};
+      const html=list.map((b,i)=>per[i].length?`<b>【${esc(b.name.replace(/クリニック$/,''))}】</b>`+per[i].map(p=>
+        `<p>・${esc(p.title)}<span style="color:var(--sub)">（${md(p.created_at)}）</span>${p.is_read?'':' <b style="color:var(--red)">●</b>'}</p>`).join(''):'').join('')||'<p>新しい掲示はありません</p>';
+      return {family:me&&me.display_name?me.display_name.split(/[\s　]/)[0]:'',html,mine:mine?mine.id:null,unread};
+    },paint);
+  }catch(e){body.insertAdjacentHTML('beforeend','<p style="color:var(--sub);font-size:13px">HUKU BASE を読めませんでした（'+esc(e.message)+'）</p>')}
+})();
+</script>
+<script>
+// 収まりきらなくなったとき（ボタンが増えた・とても小さい画面）だけ、スクロールできるようにもどす
+(()=>{const w=document.querySelector('.wrap'),H=document.documentElement;
+const fit=()=>{H.classList.add('lock');if(w.scrollHeight>w.clientHeight+1)H.classList.remove('lock')};
+addEventListener('load',fit);addEventListener('resize',fit);fit();})();
+</script>
+<script src="fresh.js?v=1"></script>
+</body></html>

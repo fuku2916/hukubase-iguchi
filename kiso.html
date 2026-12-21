@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>分野ごとの基礎知識</title>
+<link rel="stylesheet" href="style.css?v=14">
+<style>
+.kl{font-size:14px;color:var(--sub);margin:2px 0 0;line-height:1.5}
+.art h2{font-size:22px;line-height:1.4}
+.art .lead{background:#EEF6FF;border-left:6px solid #3aa7e8;border-radius:12px;padding:10px 14px;font-size:17px;font-weight:700;line-height:1.6;margin:0 0 14px}
+.art h3{font-size:19px;margin:18px 0 8px;padding-bottom:4px;border-bottom:2px solid #e6f4e8}
+.art p{font-size:17px;line-height:1.85;margin:0 0 10px}
+.art ul{margin:0 0 10px;padding-left:1.3em}
+.art li{font-size:17px;line-height:1.75;margin-bottom:4px}
+.pt{border-radius:14px;padding:12px 14px;margin:14px 0 0}
+.pt b{display:block;font-size:17px;margin-bottom:6px}
+.pt.clerk{background:#FFF7E6;border:2px solid #F5C266}
+.pt.nurse{background:#ECFDF5;border:2px solid #6EE7B7}
+.pt ul{margin:0}
+.words{margin-top:14px;background:#F6F7F9;border-radius:14px;padding:10px 14px}
+.words dt{font-weight:700;font-size:16px;margin-top:6px}
+.words dd{margin:0 0 4px;font-size:16px;line-height:1.6}
+.src{margin-top:16px;font-size:12px;color:var(--sub);line-height:1.6}
+.src div{margin-top:2px}
+.nav2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.nav2 a{background:#fff;border-radius:14px;padding:12px;text-decoration:none;color:inherit;font-size:14px;font-weight:700;line-height:1.4}
+.nav2 a small{display:block;color:var(--sub);font-weight:400}
+.rule{background:#F6F7F9;border-radius:10px;padding:8px 12px;font-size:15px;line-height:1.6;color:#3b4350;margin:0 0 8px}
+.rule b{color:var(--sub);font-size:13px;display:block}
+.mref{display:inline-block;font-size:13px;color:#185FA5;background:#EEF6FF;border-radius:8px;padding:2px 8px;margin-bottom:6px}
+.num{min-width:34px;height:34px;border-radius:17px;background:#e6f4e8;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex:0 0 auto}
+</style>
+<script src="clinic.js"></script>
+</head><body>
+<div class="top"><a class="back" id="back" href="page.html?p=knowledge">← もどる</a><h1 id="h1">基礎知識</h1></div>
+<div class="wrap" id="main"></div>
+<script src="kiso-data.js?v=2"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// 出典は [『書名』(年)p.N](url) の形。リンクは先生の蔵書サーバーなので、文字だけ出す。
+const srcText=s=>{const m=String(s).match(/^\s*-?\s*\[(.+?)\]\((.+?)\)\s*$/);return esc(m?m[1]:s)};
+function render(){
+  const q=new URLSearchParams(location.search), f=q.get('f'), F=KISO[f];
+  const a=decodeURIComponent(location.hash.slice(1));
+  if(!F){location.replace('page.html?p=knowledge');return}
+  const L=F.articles, i=L.findIndex(x=>x.id===a);
+  if(i<0){
+    $('h1').textContent=F.field; document.title=F.field; $('back').href='page.html?p=knowledge'; $('back').onclick=null;
+    $('main').innerHTML=`<div class="kl" style="margin:0 2px 10px">${esc(F.note||'耳鼻咽喉科の外来で知っておきたい基本です。上から順に読むと分かりやすくなっています。')}</div>`+
+      L.map((x,n)=>`<a class="row" href="#${encodeURIComponent(x.id)}"><span class="num">${n+1}</span><span><div class="tt">${esc(x.title)}</div><small>${esc(x.lead)}${x.sections&&F.naze?'（なぜ？'+x.sections.length+'つ）':''}</small></span></a>`).join('');
+    window.scrollTo(0,0); return;
+  }
+  const x=L[i], pv=L[i-1], nx=L[i+1];
+  $('h1').textContent=F.field; document.title=x.title;
+  $('back').href='#'; $('back').onclick=e=>{e.preventDefault();location.hash=''};
+  const ul=arr=>arr&&arr.length?`<ul>${arr.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'';
+  $('main').innerHTML=`<div class="paper art">
+    <div style="font-size:14px;color:var(--sub)">${esc(F.field)}　${i+1} / ${L.length}</div>
+    <h2>${esc(x.title)}</h2>
+    ${x.manual?`<div class="mref">📖 業務マニュアル ${esc(x.manual)}</div>`:''}
+    <div class="lead">${esc(x.lead)}</div>
+    ${(x.sections||[]).map(s=>`<h3>${esc(s.h)}</h3>${s.rule?`<div class="rule"><b>マニュアルでは</b>${esc(s.rule)}</div>`:''}${(s.p||[]).map(t=>`<p>${esc(t)}</p>`).join('')}${ul(s.list)}`).join('')}
+    ${x.clerk&&x.clerk.length?`<div class="pt clerk"><b>📞 受付・電話で（クラーク）</b>${ul(x.clerk)}</div>`:''}
+    ${x.nurse&&x.nurse.length?`<div class="pt nurse"><b>🩺 診察・処置で（看護師）</b>${ul(x.nurse)}</div>`:''}
+    ${x.words&&x.words.length?`<dl class="words"><b>📝 ことば</b>${x.words.map(w=>`<dt>${esc(w.w)}</dt><dd>${esc(w.m)}</dd>`).join('')}</dl>`:''}
+    ${x.sources&&x.sources.length?`<div class="src">${F.naze?'出典（井口先生の蔵書・公的な資料）':'出典（井口先生の蔵書）'}${x.sources.map(s=>`<div>・${srcText(s)}</div>`).join('')}</div>`:''}
+  </div>
+  <div class="nav2">${pv?`<a href="#${encodeURIComponent(pv.id)}"><small>← 前</small>${esc(pv.title)}</a>`:'<span></span>'}${nx?`<a href="#${encodeURIComponent(nx.id)}" style="text-align:right"><small>次 →</small>${esc(nx.title)}</a>`:''}</div>
+  <a class="big-btn" href="#">📚 ${esc(F.field)}の目次へ</a>`;
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',render); render();
+</script>
+<script src="fresh.js?v=1"></script>
+</body></html>
