@@ -1,7 +1,7 @@
 // この入口の設定（いぐちクリニック）。make_site.py が作る。手で直さない。
 // 公開してよい publishable key だけを書く（秘密の鍵は書かない）
 window.CLINIC={
-  key:'iguchi', name:'いぐちクリニック', short:'いぐち',
+  key:'iguchi', name:'いぐちクリニック', official:'耳鼻咽喉科いぐちクリニック', short:'いぐち',
   root:'https://fuku2916.github.io/hukubase-iguchi/',
   sbUrl:'https://vzejvlooclvelzvmdfyq.supabase.co',
   sbKey:'sb_publishable_A4y3WaV1bI7m1bLnn4tt-w_tqeuvtuo',
