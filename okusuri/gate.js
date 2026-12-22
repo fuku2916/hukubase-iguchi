@@ -8,8 +8,8 @@
 window.TOOLDATA=(function(){
   // ── このアプリの設定（変えるのは、ここだけ）──
   const TOP='../';                         // トップページ（同じ住所の下の、となりの置き場）
-  const SB_URL='https://vzejvlooclvelzvmdfyq.supabase.co'; // スタッフの名簿（ログイン）と、薬のデータの置き場
-  const SB_KEY='sb_publishable_A4y3WaV1bI7m1bLnn4tt-w_tqeuvtuo';
+  const SB_URL='https://hwctwbnzjjdllqsmlvqm.supabase.co'; // スタッフの名簿（ログイン）と、薬のデータの置き場
+  const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh3Y3R3Ym56ampkbGxxc21sdnFtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4NzkzMDQsImV4cCI6MjA5NjQ1NTMwNH0.quP2UmR59c1ULUgZkqaq0kzeD8VlOY3cKH4ZaZJwtf0';
   const BUCKET='tools-data';                               // 薬のデータの入れ物（本番に入れるときに、お薬検索専用の入れ物に変える）
   const SB_LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
   const CACHE='okusuri_tooldata';                          // この端末の中の覚え書きの名前

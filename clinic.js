@@ -3,8 +3,9 @@
 window.CLINIC={
   key:'iguchi', name:'いぐちクリニック', official:'耳鼻咽喉科いぐちクリニック', short:'いぐち',
   root:'https://fuku2916.github.io/hukubase-iguchi/',
-  sbUrl:'https://vzejvlooclvelzvmdfyq.supabase.co',
-  sbKey:'sb_publishable_A4y3WaV1bI7m1bLnn4tt-w_tqeuvtuo',
-  domain:'iguchi.hukubase.local',
-  boardMine:'5426b769-d90b-42b6-afb9-126b198218e7', boardAll:'1e3a9799-98a3-407a-bdf1-79dfc6beac56'
+  sbUrl:'https://hwctwbnzjjdllqsmlvqm.supabase.co',
+  sbKey:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh3Y3R3Ym56ampkbGxxc21sdnFtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4NzkzMDQsImV4cCI6MjA5NjQ1NTMwNH0.quP2UmR59c1ULUgZkqaq0kzeD8VlOY3cKH4ZaZJwtf0',
+  domain:'keijiban.fukumimi.local',
+  boardMine:'74fd3c42-5cdc-48a3-b2e1-b6b6fca4144c', boardAll:'790b8b10-e742-4165-b4c8-b45caff08c22',
+  shiftUrl:'https://fuku2916.github.io/hukumimi-shift/?clinic=iguchi', tcUrl:'https://fuku2916.github.io/fukumimi-timecard/'
 };

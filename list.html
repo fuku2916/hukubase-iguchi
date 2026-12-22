@@ -37,13 +37,20 @@ const para=s=>esc(s).split(/\n+/).filter(Boolean).map(t=>`<p>${t}</p>`).join('')
 const safeUrl=u=>{u=String(u||'').trim();return /^(https:\/\/|[a-z0-9][a-z0-9._\-\/]*(\.html)?([?#].*)?$)/i.test(u)&&!/^javascript:/i.test(u)?u:''};
 $('h1').textContent=SEC[S]||'スタッフ入口'; document.title=$('h1').textContent;
 if(ID) $('backLink').href='list.html?s='+S; else if(BACK[S]) $('backLink').href=BACK[S];
-let ADMIN=false, EDIT=false, ITEMS=[];
+let ADMIN=false, EDIT=false, ITEMS=[], NOTABLE=false;
+// データベースに portal_items 表がまだ無いとき（駅前と同じデータベースを使う院など）に出す、はじめの中身（読むだけ）
+const K='kiso.html?f=', DEF={
+ knowledge:[['🚨','急ぐ症状（危険なサイン）','電話・受付で「すぐ医師へ」を見分ける',K+'kiken'],['👂','耳の病気','',K+'mimi'],['👃','鼻の病気','',K+'hana'],['🗣️','のど・声','',K+'nodo'],['💊','よく出る薬','',K+'kusuri'],['🧪','検査の意味','',K+'kensa'],
+  ['🧪','検査の「なぜ？」','マニュアルの手順の理由',K+'naze-kensa'],['🩹','外来の処置の「なぜ？」','マニュアルの手順の理由',K+'naze-shochi'],['📝','手術の前の「なぜ？」','マニュアルの手順の理由',K+'naze-jutsuzen'],['🏥','手術と術後の「なぜ？」','マニュアルの手順の理由',K+'naze-shujutsu'],['🧴','洗浄・滅菌・感染対策の「なぜ？」','マニュアルの手順の理由',K+'naze-eisei'],['📞','受付・会計・カルテの「なぜ？」','マニュアルの手順の理由',K+'naze-uketsuke']],
+ tools:[['📅','処方の日数を出す','「何月何日まで」から、何日分かを出します','nissu.html'],['🗓️','西暦と元号をなおす','昭和・平成・令和 ⇄ 西暦。年齢も出します','gengo.html']]};
 
 async function load(){
   if(S==='kokoro'){
     ITEMS=HB.must(await HB.db.from('quiz_stories').select('id,title,story,lesson,note').order('id'));
   }else{
-    ITEMS=HB.must(await HB.db.from('portal_items').select('*').eq('section',S).order('sort_order').order('created_at'));
+    const r=await HB.db.from('portal_items').select('*').eq('section',S).order('sort_order').order('created_at');
+    if(r.error&&/portal_items|relation|schema cache/i.test(r.error.message)){NOTABLE=true;ITEMS=(DEF[S]||[]).map(([icon,title,body,url],i)=>({id:'d'+i,icon,title,body,url}));return}
+    ITEMS=HB.must(r);
   }
 }
 function viewOne(){
@@ -60,7 +67,8 @@ function rowHTML(x){
 }
 async function viewList(){
   let h='';
-  if(ADMIN) h+=`<div class="edit-bar"><button id="tgl">${EDIT?'✅ 直すのを終わる':'✏️ 追加・直す・削除（管理者）'}</button></div>`;
+  if(ADMIN&&NOTABLE) h+=`<div class="mockbar">この院のデータベースには、まだ「追加・削除」の表がありません。いまは決まった中身を出しています。</div>`;
+  if(ADMIN&&!NOTABLE) h+=`<div class="edit-bar"><button id="tgl">${EDIT?'✅ 直すのを終わる':'✏️ 追加・直す・削除（管理者）'}</button></div>`;
   if(EDIT) h+=`<div id="formBox"></div><button class="big-btn" id="addBtn" style="margin:0 0 14px">＋ 新しく追加する</button>`;
   if(S==='kokoro'&&!EDIT){
     try{const t=HB.must(await HB.db.rpc('quiz_story_of_day'));

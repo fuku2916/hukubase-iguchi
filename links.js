@@ -2,7 +2,7 @@
 // 設定は clinic.js
 const LINKS=(()=>{
   const BASE=CLINIC.root+'board/';
-  const SHIFT=CLINIC.root+'shift/';
+  const SHIFT=CLINIC.shiftUrl||(CLINIC.root+'shift/');
   const UNIT={'クラーク':'clerk','ナース':'nurse','ドクター':'doctor'};
   const unit=()=>(typeof RM!=='undefined'&&RM.me&&UNIT[RM.me.unit])||'';
   return {
@@ -12,7 +12,7 @@ const LINKS=(()=>{
     post:id=>BASE+'#/p/'+id,
     manual:()=>BASE+'#/manual',
     baseMsg:()=>BASE+'#/msg',
-    shift:()=>SHIFT+(unit()?'?unit='+unit():''),
-    timecard:()=>SHIFT,   // この院にはタイムカードのアプリは無い
+    shift:()=>SHIFT+(unit()?(SHIFT.includes('?')?'&':'?')+'unit='+unit():''),
+    timecard:()=>CLINIC.tcUrl||SHIFT,
   };
 })();
