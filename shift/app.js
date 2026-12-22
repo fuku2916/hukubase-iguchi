@@ -1106,6 +1106,18 @@ function textColorOn(bg) {
     return '#fff';
   }
 }
+function mixHex(hex, to, k) {
+  var m = String(hex || '').match(/^#?([0-9a-fA-F]{6})/),
+    h = m ? m[1] : '94A3B8';
+  return '#' + [0, 2, 4].map(i => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - k) + to[i / 2] * k).toString(16).padStart(2, '0')).join('');
+}
+function softBadge(color) {
+  return {
+    background: mixHex(color, [255, 255, 255], 0.86),
+    color: '#1E293B',
+    borderLeft: '3px solid ' + mixHex(color, [255, 255, 255], 0.25)
+  };
+}
 var STAFF0 = function () {
   var f = orgPrivate('staff0', null);
   return typeof f === 'function' ? f() : [];
@@ -19971,8 +19983,7 @@ ${bodyHtml}
                 key: sid,
                 style: {
                   fontSize: 10,
-                  background: s.color,
-                  color: textColorOn(s.color),
+                  ...softBadge(s.color),
                   borderRadius: 3,
                   padding: '1px 3px',
                   fontWeight: isMe ? 700 : 400,
@@ -20013,8 +20024,7 @@ ${bodyHtml}
               key: sid,
               style: {
                 fontSize: 10,
-                background: s.color,
-                color: textColorOn(s.color),
+                ...softBadge(s.color),
                 borderRadius: 3,
                 padding: '1px 3px',
                 fontWeight: isMe ? 700 : 400,
@@ -24786,15 +24796,17 @@ ${bodyHtml}
             style: {
               fontSize: 'var(--fs-badge)',
               display: 'inline-block',
-              background: isRemovedSinceLock ? '#FEE2E2' : isOffTmp ? '#94A3B8' : s.color,
-              color: isRemovedSinceLock ? '#991B1B' : textColorOn(isOffTmp ? '#94A3B8' : s.color),
+              ...(isRemovedSinceLock ? {
+                background: '#FEE2E2',
+                color: '#991B1B',
+                border: '1px dashed #FCA5A5'
+              } : softBadge(isOffTmp ? '#94A3B8' : s.color)),
               borderRadius: 3,
-              padding: '1px 3px',
+              padding: '1px 4px',
               cursor: 'pointer',
               userSelect: 'none',
               whiteSpace: 'nowrap',
-              border: isRemovedSinceLock ? '1px dashed #FCA5A5' : 'none',
-              opacity: isRemovedSinceLock ? 1 : isExcl || isOffTmp ? 0.35 : 1,
+              opacity: isRemovedSinceLock ? 1 : isExcl || isOffTmp ? 0.45 : 1,
               textDecoration: isRemovedSinceLock || isExcl || isOffTmp ? 'line-through' : 'none',
               textDecorationStyle: isRemovedSinceLock ? 'double' : 'solid',
               textDecorationColor: isRemovedSinceLock ? '#DC2626' : 'currentColor',
@@ -25967,10 +25979,10 @@ ${bodyHtml}
           fontSize: 11,
           cursor: isOff ? 'help' : 'pointer',
           border: '1.5px solid ' + (isOn || !isOff && okColor ? s.color : '#CBD5E1'),
-          background: isOn ? s.color : grayOut ? '#F1F5F9' : K.bg,
-          color: isOn ? textColorOn(s.color) : isOff ? K.textS : okColor ? s.color : '#94A3B8',
+          background: isOn ? mixHex(s.color, [255, 255, 255], 0.78) : grayOut ? '#F1F5F9' : K.bg,
+          color: isOn ? '#1E293B' : isOff ? K.textS : okColor ? '#475569' : '#94A3B8',
           opacity: isOff || isExcl ? .45 : 1,
-          fontWeight: isOn ? 500 : 400,
+          fontWeight: isOn ? 700 : 400,
           textDecoration: isOff || isExcl ? 'line-through' : 'none'
         }
       }, s.name, dT[String(s.id)]?.type === 'paid' ? '(有給)' : dT[String(s.id)]?.type === 'paid_am' ? '(有/午前)' : dT[String(s.id)]?.type === 'paid_pm' ? '(有/午後)' : isOff ? '(休)' : isExcl ? '(除)' : '', !isOn && !isOff && !isExcl && inactiveRows ? '(' + inactiveRows[0].status + ')' : '');
