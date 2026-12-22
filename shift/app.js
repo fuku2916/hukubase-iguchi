@@ -8268,7 +8268,6 @@ function App() {
   var [coordErr, setCoordErr] = useState('');
   var isCoord = adminRole.indexOf('coord:') === 0;
   var [adminPinErr, setAdminPinErr] = useState('');
-  var [showAdminPinSetting, setShowAdminPinSetting] = useState(false);
   var [showAdminEntry, setShowAdminEntry] = useState(true);
   var adminTapRef = React.useRef({
     count: 0,
@@ -8343,7 +8342,6 @@ function App() {
   var [outpatientClosures, setOutpatientClosures] = useState(() => saved?.outpatientClosures || {});
   var [outpatientClosuresUpdatedAt, setOutpatientClosuresUpdatedAt] = useState(() => saved?.outpatientClosuresUpdatedAt || '');
   var [outpatientDoctorPresence, setOutpatientDoctorPresence] = useState(() => saved?.outpatientDoctorPresence || {});
-  var [showOutpatientClosurePanel, setShowOutpatientClosurePanel] = useState(false);
   var [savingOutpatientClosures, setSavingOutpatientClosures] = useState(false);
   var [showTimecardCorrectionPanel, setShowTimecardCorrectionPanel] = useState(false);
   var [staffMyId, setStaffMyId] = useState(() => {
@@ -8887,6 +8885,7 @@ function App() {
     }
   }, [requests, appMode]);
   var [tab, setTab] = useState('shift');
+  var [reqSec, setReqSec] = useState('paid');
   var [y, setY] = useState(() => URL_YM ? URL_YM.y : saved?.y || new Date().getFullYear());
   var [m, setM] = useState(() => URL_YM ? URL_YM.m : saved?.m || new Date().getMonth() + 1);
   var [staff, setStaff] = useState(() => Array.isArray(saved?.staff) && saved.staff.length ? saved.staff : STAFF0);
@@ -10186,7 +10185,7 @@ function App() {
       window.alert('「' + before + '」を含むコマ名は見つかりませんでした。');
       return;
     }
-    if (!window.confirm('コマ名を一括で置き換えます（' + n + '件／全曜日・全バージョン）。\n\n' + samples.slice(0, 10).join('\n') + (samples.length > 10 ? '\n…ほか' : '') + '\n\n変わるのは画面に出る名前だけです（コマID・配置・必要人数・ベースシフトはそのまま）。\nよろしいですか？\n※スタッフに反映するには、このあと「☁ 保存して公開」を押してください。')) return;
+    if (!window.confirm('コマ名を一括で置き換えます（' + n + '件／全曜日・全バージョン）。\n\n' + samples.slice(0, 10).join('\n') + (samples.length > 10 ? '\n…ほか' : '') + '\n\n変わるのは画面に出る名前だけです（コマID・配置・必要人数・ベースシフトはそのまま）。\nよろしいですか？\n※スタッフに反映するには、このあと「いま公開する」を押してください。')) return;
     edSetSchedule(prev => (prev || []).map(v => {
       var ns = {
         ...(v.slots || {})
@@ -10203,7 +10202,7 @@ function App() {
         slots: ns
       };
     }));
-    window.alert(n + '件のコマ名を置き換えました。\n「☁ 保存して公開」でスタッフ画面にも反映されます。');
+    window.alert(n + '件のコマ名を置き換えました。\n「いま公開する」でスタッフ画面にも反映されます。');
   }
   function deleteSlotVersion(effFrom) {
     var sc = edSchedule || [];
@@ -11883,6 +11882,7 @@ function App() {
     setShowHistory(false);
     setTimeout(() => alert('履歴データの内容で復元しました。内容を確認して「公開」で確定してください。'), 60);
   }
+  var [showVer, setShowVer] = useState(false);
   var [verNav, setVerNav] = useState(null);
   var [verLoading, setVerLoading] = useState(false);
   useEffect(() => {
@@ -12261,9 +12261,9 @@ function App() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     if (SB_ENABLED) {
       var r = await saveCurrentSnapshotToHistory('manual', '全データ保存');
-      if (r.ok) alert('バックアップをPCに保存しました（クラウドのバックアップ履歴にも1件追加）。\n\n※これはバックアップです。スタッフのスマホに反映するには「☁ 保存して公開」を押してください。');else alert('バックアップのPC保存は実行しましたが、クラウドのバックアップ履歴への保存に失敗しました。\n' + (r.error || ''));
+      if (r.ok) alert('バックアップをPCに保存しました（クラウドのバックアップ履歴にも1件追加）。\n\n※これはバックアップです。スタッフのスマホに反映するには「いま公開する」を押してください。');else alert('バックアップのPC保存は実行しましたが、クラウドのバックアップ履歴への保存に失敗しました。\n' + (r.error || ''));
     } else {
-      alert('バックアップをPCに保存しました。\n\n※これはバックアップです。スタッフに反映するには「☁ 保存して公開」を押してください。');
+      alert('バックアップをPCに保存しました。\n\n※これはバックアップです。スタッフに反映するには「いま公開する」を押してください。');
     }
   }
   function loadData(e) {
@@ -13332,7 +13332,7 @@ ${bodyHtml}
       });
       return nx;
     });
-    alert(writes.length + '件の出退勤時刻を入れ直しました。\nスタッフのスマホに反映するには「☁ 保存して公開」を押してください。');
+    alert(writes.length + '件の出退勤時刻を入れ直しました。\nスタッフのスマホに反映するには「いま公開する」を押してください。');
   }
   function setBaseStaffTime(pattern, dow, sid, rec) {
     updateEditedBase(prev => {
@@ -13603,7 +13603,7 @@ ${bodyHtml}
     if (!d.startRoot) msg += '\n・' + fmtJDateV378(baseDayBeforeV378(d.start)) + 'までの分は変わりません';
     if (endEff) msg += '\n・' + fmtJDateV378(baseDayAfterV380(endEff)) + 'からの分は変わりません';
     if (inner.length) msg += '\n\n⚠ この範囲の中にある期間（' + inner.map(v => fmtJDateV378(v.from) + '〜').join('、') + '）は、今回の内容にまとまります';
-    msg += '\n\n作成済みのシフト表はそのままです。スタッフのスマホに出すには、このあと「☁ 保存して公開」を押してください。\nよろしいですか？';
+    msg += '\n\n作成済みのシフト表はそのままです。スタッフのスマホに出すには、このあと「いま公開する」を押してください。\nよろしいですか？';
     if (!window.confirm(msg)) return false;
     var nb = commitBaseRangeV380(baseShift, start, d.forever ? null : d.end, {
       A: d.A,
@@ -17458,129 +17458,36 @@ ${bodyHtml}
     });
     if (ok === null) alert('挙手を取り下げました。');else tellReqResult(ok, noticeDateStr(dk) + ' の挙手の取り下げ');
   }
-  var naviRunRef = React.useRef(null);
-  var naviBadgeRef = React.useRef(null);
-  var naviAdminRef = React.useRef(false);
-  var naviStartedRef = React.useRef(false);
-  naviAdminRef.current = appMode === 'admin';
-  naviRunRef.current = function (go) {
-    setOpenMenu(null);
-    var N = window.FukuNavi;
-    var closeChecks = () => {
-      [setShowAvailPanel, setShowHoursPanel, setShowStaffCheck, setShowReportPanel, setShowLeaveAudit].forEach(f => {
-        try {
-          f(false);
-        } catch (e) {}
-      });
-    };
-    var top = () => {
-      try {
-        window.scrollTo(0, 0);
-      } catch (e) {}
-    };
-    switch (go) {
-      case 'closed':
-        setTab('shift');
-        closeChecks();
-        setShowOutpatientClosurePanel(false);
-        top();
-        return true;
-      case 'drclosure':
-        setTab('shift');
-        setShowOutpatientClosurePanel(true);
-        if (N) setTimeout(() => N.glow('fnv-closure-panel'), 150);
-        return true;
-      case 'requests':
-        openRequestSection('paid');
-        return true;
-      case 'punchreq':
-        openRequestSection('timecard');
-        return true;
-      case 'base':
-        setTab('base');
-        top();
-        return true;
-      case 'applybase':
-        setTab('base');
-        if (N) setTimeout(() => N.glow('fnv-base-apply'), 150);
-        return true;
-      case 'adjust':
-        setTab('shift');
-        closeChecks();
-        top();
-        return true;
-      case 'check':
-        if (isCoord) {
-          openCheckPanel(setShowHoursPanel, false);
-        } else {
-          setTab('shift');
-          setShowFinalCheck(true);
-        }
-        return true;
-      case 'draft':
-        saveDraftToCloud();
-        return true;
-      case 'publish':
-        setTab('shift');
-        publishToCloud();
-        return true;
-      case 'lock':
-        if (isCoord) return false;
-        setTab('shift');
-        lockCurrentMonth();
-        return true;
-      case 'print':
-        exportPDF();
-        return true;
-      case 'notice':
-        openBoard();
-        return true;
-      case 'staff':
-        setTab('staff');
-        top();
-        return true;
-      case 'slots':
-        setTab('ref');
-        top();
-        return true;
-      case 'needs':
-        setTab('req');
-        top();
-        return true;
-      case 'surgcal':
-        if (isCoord) return false;
-        setTab('shift');
-        setSurgeryCalInput(surgeryCalUrl);
-        setShowSurgeryCalPanel(true);
-        top();
-        return true;
-      case 'pin':
-        if (isCoord) return false;
-        setTab('shift');
-        setShowAdminPinSetting(true);
-        top();
-        return true;
-      case 'anesbulk':
-        if (APP_UNIT !== 'doctor') return false;
-        setTab('shift');
-        setAnesBulk({
-          text: ''
-        });
-        return true;
-      case 'all':
-        setTab('shift');
-        top();
-        return true;
-      default:
-        setTab('shift');
-        return false;
-    }
+  var closeChecks = () => {
+    [setShowAvailPanel, setShowHoursPanel, setShowStaffCheck, setShowReportPanel, setShowLeaveAudit].forEach(f => f(false));
   };
-  naviBadgeRef.current = function (app, go) {
-    if (app !== 'shift') return 0;
-    if (go === 'punchreq') return pendingTimecardCorrections().length;
-    if (go !== 'requests') return 0;
-    var n = 0;
+  function goView(v) {
+    setOpenMenu(null);
+    setCheckBack(null);
+    setHoursBack(null);
+    setReqBack(null);
+    if (v === 'load') return openCheckPanel(setShowHoursPanel, false);
+    if (v === 'check') return openCheckPanel(setShowStaffCheck, false);
+    if (v === 'avail') return openCheckPanel(setShowAvailPanel, false);
+    if (['paid', 'wish', 'msg', 'timecard'].includes(v)) return openRequestSection(v);
+    if ((v === 'ref' || v === 'closure') && APP_UNIT !== 'doctor') {
+      if (hasUnpublished && !window.confirm('ドクターの画面に切りかえて開きます。\nまだ公開していない変更があります（下書きは自動で保存されています）。\n切りかえてよろしいですか？')) return;
+      location.replace(location.pathname + '?' + (APP_CLINIC ? 'clinic=' + APP_CLINIC + '&' : '') + 'unit=doctor&go=' + v);
+      return;
+    }
+    if (v === 'shift') closeChecks();
+    setTab(v);
+    try {
+      window.scrollTo(0, 0);
+    } catch (e) {}
+  }
+  function requestCounts() {
+    var c = {
+      paid: 0,
+      wish: 0,
+      msg: pendingStaffMessageCount(),
+      timecard: pendingTimecardCorrections().length
+    };
     var typeToTmp = {
       paid_full: 'paid',
       paid_am: 'paid_am',
@@ -17588,68 +17495,27 @@ ${bodyHtml}
       off: 'off'
     };
     Object.entries(requests || {}).forEach(([dk, dayMap]) => {
-      Object.entries(dayMap || {}).forEach(([sidStr, r]) => {
+      Object.entries(dayMap || {}).forEach(([sid, r]) => {
         if (!r) return;
         if (r.type === 'work_wish') {
-          if (!r.decision) n++;
+          if (!r.decision) c.wish++;
           return;
         }
-        if (!typeToTmp[r.type]) return;
-        var sid = parseInt(sidStr);
-        if (!staff.find(x => x.id === sid)) return;
-        var appliedType = tmps?.[dk]?.[String(sid)]?.type;
-        if (appliedType !== typeToTmp[r.type]) n++;
+        if (!typeToTmp[r.type] || !staff.find(x => String(x.id) === sid)) return;
+        if (tmps?.[dk]?.[sid]?.type !== typeToTmp[r.type]) c.paid++;
       });
     });
-    return n + pendingStaffMessageCount();
-  };
+    c.total = c.paid + c.wish + c.msg + c.timecard;
+    return c;
+  }
+  var enteredRef = React.useRef(false);
   useEffect(() => {
-    var N = window.FukuNavi;
-    if (!N) return;
-    var authed = !SB_ENABLED || authStatus === 'authed';
-    if (appMode !== 'admin' || !authed) {
-      if (N.ready) {
-        N.close();
-        N.hideHint();
-        N.setFabVisible(false);
-      }
-      naviStartedRef.current = false;
+    if (appMode !== 'admin' || SB_ENABLED && authStatus !== 'authed') {
+      enteredRef.current = false;
       return;
     }
-    try {
-      window.name = SK + 'shift';
-    } catch (e) {}
-    var here = location.origin + location.pathname.replace(/[^/]*$/, '');
-    N.init({
-      app: 'shift',
-      clinic: APP_CLINIC,
-      unit: APP_UNIT,
-      y,
-      m,
-      role: isCoord ? 'coord' : 'full',
-      urls: {
-        shift: here,
-        timecard: ORG_CONFIG.timecardUrl
-      },
-      canClose: true,
-      floating: true,
-      ready: () => naviAdminRef.current,
-      accept: () => naviAdminRef.current,
-      run: go => naviRunRef.current ? naviRunRef.current(go) : false,
-      setYM: (yy, mm) => {
-        setY(yy);
-        setM(mm);
-      },
-      badge: (a, g) => {
-        try {
-          return naviBadgeRef.current ? naviBadgeRef.current(a, g) : 0;
-        } catch (e) {
-          return 0;
-        }
-      }
-    });
-    if (naviStartedRef.current) return;
-    naviStartedRef.current = true;
+    if (enteredRef.current) return;
+    enteredRef.current = true;
     var g = URL_GO;
     URL_GO = '';
     if (g) {
@@ -17659,28 +17525,8 @@ ${bodyHtml}
         history.replaceState(null, '', location.pathname + '?' + sp.toString() + location.hash);
       } catch (e) {}
     }
-    var ACTIONS = ['draft', 'publish', 'lock', 'print'];
-    if (g && ACTIONS.indexOf(g) < 0) {
-      setTimeout(() => {
-        try {
-          if (naviRunRef.current(g) !== false) N.showHint('shift', g);else N.open();
-        } catch (e) {
-          N.open();
-        }
-      }, 350);
-    } else {
-      N.open();
-    }
+    setTab(g === 'ref' || g === 'closure' ? g : isCoord ? 'shift' : 'today');
   }, [appMode, authStatus, adminRole]);
-  useEffect(() => {
-    try {
-      var N = window.FukuNavi;
-      if (N && N.ready && appMode === 'admin') N.update({
-        y,
-        m
-      });
-    } catch (e) {}
-  }, [y, m, appMode]);
   if (SB_ENABLED && authStatus !== 'authed') {
     return React.createElement("div", {
       style: {
@@ -17897,7 +17743,7 @@ ${bodyHtml}
         color: '#64748B',
         marginTop: 1
       }
-    }, "シフト管理・AI生成・設定"))), React.createElement("div", {
+    }, "シフト表・申請・設定"))), React.createElement("div", {
       style: {
         padding: '12px 16px',
         background: '#F8FBFF'
@@ -21309,6 +21155,47 @@ ${bodyHtml}
     setTimeout(go, 50);
     setTimeout(go, 350);
   }
+  function workload() {
+    return workloadStats({
+      staff,
+      y,
+      m,
+      weeks,
+      dates,
+      asgn,
+      excl: manualExclusions,
+      slots,
+      tmps,
+      badgeOf: staffStatusBadge
+    });
+  }
+  function shortages() {
+    var out = [];
+    patReqList.forEach(({
+      dk,
+      reqBySlot
+    }) => {
+      var dow = new Date(dk + 'T00:00').getDay();
+      (resolveDaySlots(dk, slots)[dow] || []).forEach(sl => {
+        var req = getReq(dk, sl.id),
+          off = manualExclusions[dk]?.[sl.id] || [];
+        var n = (asgn[dk]?.[sl.id] || []).filter(id => {
+          if (off.includes(id) || !staff.find(x => x.id === id)) return false;
+          var t = tmps[dk]?.[String(id)]?.type,
+            r = slotRangeMin(sl),
+            am = !!(r && r.s != null && r.s < 720);
+          return !(t === 'off' || t === 'paid' || t === 'paid_am' && am || t === 'paid_pm' && !am);
+        }).length;
+        if (n < req) out.push({
+          dk,
+          label: sl.label,
+          n,
+          req
+        });
+      });
+    });
+    return out;
+  }
   function openCheckPanel(setter, cur) {
     setOpenMenu(null);
     var wasShift = tab === 'shift';
@@ -21320,17 +21207,10 @@ ${bodyHtml}
       });
     }
     setter(next);
-    if (next) setTimeout(function () {
-      try {
-        var el = document.getElementById('__checkPanels');
-        if (el) el.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start'
-        });
-      } catch (e) {}
-    }, 120);
+    if (next) window.scrollTo(0, 0);
   }
   function openRequestSection(sec) {
+    setReqSec(['paid', 'wish', 'msg', 'timecard'].includes(sec) ? sec : 'paid');
     setTab('paid');
     setOpenMenu(null);
     var id = sec === 'paid' ? 'paidsec-paid' : sec === 'wish' ? 'paidsec-wish' : sec === 'msg' ? 'paidsec-msg' : sec === 'timecard' ? 'paidsec-timecard' : 'request-display-panel';
@@ -21767,39 +21647,13 @@ ${bodyHtml}
         }
       }, rec ? rec.ver : '—'));
     }))))));
-  })(), React.createElement("div", {
-    style: {
-      background: K.bg,
-      borderBottom: K.bd,
-      userSelect: 'none'
-    },
-    onClick: e => {
-      if (e.target === e.currentTarget) setOpenMenu(null);
-    }
-  }, React.createElement("div", {
-    className: "admin-header-inner",
-    style: {
-      display: 'flex',
-      alignItems: 'center',
-      padding: '0 10px',
-      height: 50,
-      width: '100%',
-      boxSizing: 'border-box',
-      overflow: 'hidden'
-    }
-  }, React.createElement("div", {
-    className: "admin-header-left-scroll",
-    style: {
-      display: 'flex',
-      alignItems: 'center',
-      flex: 1,
-      minWidth: 0,
-      overflowX: 'auto',
-      WebkitOverflowScrolling: 'touch',
-      scrollbarWidth: 'none'
-    }
-  }, React.createElement("button", {
-    onClick: () => {
+  })(), React.createElement(MainNav, {
+    tab: tab,
+    counts: requestCounts(),
+    isCoord: isCoord,
+    coordName: coordStaff ? coordStaff.name : '',
+    onGo: goView,
+    onHome: () => {
       saveAdminOk(false);
       saveAdminRole('');
       setAdminRole('full');
@@ -21808,215 +21662,14 @@ ${bodyHtml}
       setAdminPinErr('');
       setOpenMenu(null);
     },
-    style: {
-      display: 'flex',
-      alignItems: 'center',
-      gap: 4,
-      padding: '4px 8px',
-      border: 'none',
-      background: 'none',
-      cursor: 'pointer',
-      marginRight: 6,
-      flexShrink: 0
-    }
-  }, React.createElement("span", {
-    style: {
-      fontSize: 20
-    }
-  }, "🏥"), React.createElement("span", {
-    style: {
-      fontWeight: 700,
-      fontSize: 'var(--fs-menu)',
-      color: K.text,
-      whiteSpace: 'nowrap'
-    }
-  }, ORG_CONFIG.orgName)), isCoord && React.createElement("span", {
-    style: {
-      fontSize: 12,
-      fontWeight: 700,
-      color: '#92400E',
-      background: '#FFFBEB',
-      border: '1px solid #FCD34D',
-      borderRadius: 10,
-      padding: '3px 10px',
-      marginRight: 8,
-      whiteSpace: 'nowrap',
-      flexShrink: 0
-    }
-  }, "👥 担当者モード", coordStaff ? '（' + coordStaff.name + '）' : '', "｜", [CLINIC_LABEL, APP_UNIT_LABEL].filter(Boolean).join('・')), CLINIC_MODE && !isCoord && React.createElement("select", {
-    value: APP_CLINIC,
-    title: "クリニックを切り替え（ページを再読込します）",
-    onChange: e => {
-      var c = e.target.value;
-      if (!c || c === APP_CLINIC) return;
-      if (!window.confirm('「' + (CLINIC_LABELS[c] || c) + '」に切り替えます。\n保存していない編集は失われます。\n先に「下書き保存」または「公開」を済ませることをおすすめします。\n切り替えてよろしいですか？')) {
-        return;
-      }
-      try {
-        localStorage.setItem(SK + 'clinic', c);
-      } catch (_) {}
-      location.replace(location.pathname + '?clinic=' + c + (APP_UNIT ? '&unit=' + APP_UNIT : ''));
-    },
-    style: {
-      marginRight: 8,
-      padding: '4px 8px',
-      borderRadius: 6,
-      border: K.bd,
-      background: K.bg,
-      color: K.text,
-      fontSize: 'var(--fs-menu)',
-      fontWeight: 700,
-      cursor: 'pointer',
-      flexShrink: 0
-    }
-  }, CLINIC_KEYS.map(c => React.createElement("option", {
-    key: c,
-    value: c
-  }, "🏥 ", CLINIC_LABELS[c]))), APP_UNIT && !isCoord && React.createElement("select", {
-    value: APP_UNIT,
-    title: "職種を切り替え（ページを再読込します）",
-    onChange: e => {
-      var u = e.target.value;
-      if (!u || u === APP_UNIT) return;
-      if (!window.confirm('「' + (UNIT_LABELS[u] || u) + '」に切り替えます。\n保存していない編集は失われます。\n先に「下書き保存」または「公開」を済ませることをおすすめします。\n切り替えてよろしいですか？')) {
-        return;
-      }
+    onUnit: u => {
+      if (hasUnpublished && !window.confirm('「' + (UNIT_LABELS[u] || u) + '」に切りかえます。\nまだ公開していない変更があります（下書きは自動で保存されています）。\n切りかえてよろしいですか？')) return;
       try {
         localStorage.setItem(SK + 'unit', u);
       } catch (_) {}
       location.replace(location.pathname + '?' + (APP_CLINIC ? 'clinic=' + APP_CLINIC + '&' : '') + 'unit=' + u);
-    },
-    style: {
-      marginRight: 8,
-      padding: '4px 8px',
-      borderRadius: 6,
-      border: K.bd,
-      background: K.bg,
-      color: K.text,
-      fontSize: 'var(--fs-menu)',
-      fontWeight: 700,
-      cursor: 'pointer',
-      flexShrink: 0
     }
-  }, ['doctor', 'nurse', 'clerk'].map(u => React.createElement("option", {
-    key: u,
-    value: u
-  }, "👤 ", UNIT_LABELS[u]))), (() => {
-    var n = 0;
-    var typeToTmp = {
-      paid_full: 'paid',
-      paid_am: 'paid_am',
-      paid_pm: 'paid_pm',
-      off: 'off'
-    };
-    Object.entries(requests || {}).forEach(([dk, dayMap]) => {
-      Object.entries(dayMap || {}).forEach(([sidStr, r]) => {
-        if (!r || !typeToTmp[r.type]) return;
-        var sid = parseInt(sidStr);
-        if (!staff.find(x => x.id === sid)) return;
-        var appliedType = tmps?.[dk]?.[String(sid)]?.type;
-        if (appliedType !== typeToTmp[r.type]) n++;
-      });
-    });
-    return n > 0 ? React.createElement("span", {
-      onClick: () => {
-        setTab('paid');
-        setOpenMenu(null);
-        setTimeout(() => {
-          var el = document.getElementById('paidsec-paid');
-          if (el) el.scrollIntoView({
-            behavior: 'smooth',
-            block: 'start'
-          });
-        }, 120);
-      },
-      title: "クリックで未反映の休み・有給申請へ",
-      style: {
-        fontSize: 13,
-        background: '#FDF2F8',
-        color: '#86198F',
-        border: '1px solid #F9A8D4',
-        borderRadius: 10,
-        padding: '2px 8px',
-        fontWeight: 600,
-        whiteSpace: 'nowrap',
-        cursor: 'pointer',
-        marginRight: 6,
-        flexShrink: 0
-      }
-    }, "🌸 ", n, "件") : null;
-  })(), (() => {
-    var nw = 0;
-    Object.values(requests).forEach(d => Object.values(d).forEach(r => {
-      if (r && r.type === 'work_wish' && !r.decision) nw++;
-    }));
-    return nw > 0 ? React.createElement("span", {
-      onClick: () => openRequestSection('wish'),
-      title: "クリックで挙手欄へ（未対応の挙手が光ります）",
-      style: {
-        fontSize: 13,
-        background: '#ECFDF5',
-        color: '#065F46',
-        border: '1px solid #6EE7B7',
-        borderRadius: 10,
-        padding: '2px 8px',
-        fontWeight: 600,
-        whiteSpace: 'nowrap',
-        cursor: 'pointer',
-        marginRight: 6,
-        flexShrink: 0
-      }
-    }, "🙋 ", nw, "件") : null;
-  })(), (() => {
-    var nr = pendingStaffMessageCount();
-    return nr > 0 ? React.createElement("span", {
-      onClick: () => {
-        setTab('paid');
-        setRequestFilter('pending');
-        setOpenMenu(null);
-        setTimeout(() => {
-          var el = document.getElementById('paidsec-msg');
-          if (el) el.scrollIntoView({
-            behavior: 'smooth',
-            block: 'start'
-          });
-        }, 120);
-      },
-      title: "クリックで未対応のメッセージ欄へ",
-      style: {
-        fontSize: 13,
-        background: '#FFF7ED',
-        color: '#9A3412',
-        border: '1px solid #FDBA74',
-        borderRadius: 10,
-        padding: '2px 8px',
-        fontWeight: 600,
-        whiteSpace: 'nowrap',
-        cursor: 'pointer',
-        marginRight: 6,
-        flexShrink: 0
-      }
-    }, "🚩 ", nr, "件") : null;
-  })(), (() => {
-    var nc = pendingTimecardCorrections().length;
-    return nc > 0 ? React.createElement("span", {
-      onClick: () => openTimecardCorrectionPanelFromMenu(),
-      title: "クリックで打刻修正申請へ",
-      style: {
-        fontSize: 13,
-        background: '#EEF2FF',
-        color: '#3730A3',
-        border: '1px solid #A5B4FC',
-        borderRadius: 10,
-        padding: '2px 8px',
-        fontWeight: 600,
-        whiteSpace: 'nowrap',
-        cursor: 'pointer',
-        marginRight: 6,
-        flexShrink: 0
-      }
-    }, "🕒 ", nc, "件") : null;
-  })(), showBoard && React.createElement(BoardModal, {
+  }), showBoard && React.createElement(BoardModal, {
     board: board,
     meName: '管理者',
     isAdmin: true,
@@ -22025,878 +21678,327 @@ ${bodyHtml}
     onPost: postBoardMessage,
     onDelete: deleteBoardMessage,
     onClose: () => setShowBoard(false)
-  }), React.createElement("div", {
-    className: "pc-menu",
-    style: {
-      display: 'flex',
-      alignItems: 'center',
-      flex: 1
-    }
-  }, [{
-    id: 'file',
-    label: 'ファイル'
-  }, {
-    id: 'requests',
-    label: '申請'
-  }, {
-    id: 'settings',
-    label: '設定'
-  }, {
-    id: 'design',
-    label: 'シフト設計'
-  }, {
-    id: 'output',
-    label: '出力'
-  }].filter(menu => !isCoord || menu.id === 'requests' || menu.id === 'design' || menu.id === 'output').map(menu => React.createElement("div", {
-    key: menu.id,
-    style: {
-      position: 'relative'
-    }
-  }, React.createElement("button", {
-    onClick: e => {
-      e.stopPropagation();
-      setOpenMenu(openMenu === menu.id ? null : menu.id);
-    },
-    style: {
-      padding: '4px 10px',
-      border: 'none',
-      background: openMenu === menu.id ? K.bgI : 'none',
-      color: openMenu === menu.id ? K.textI : K.text,
-      cursor: 'pointer',
-      fontSize: 'var(--fs-menu)',
-      fontWeight: openMenu === menu.id ? 600 : 400,
-      borderRadius: 6,
-      height: 32,
-      whiteSpace: 'nowrap'
-    }
-  }, menu.label), openMenu === menu.id && React.createElement("div", {
-    onClick: e => e.stopPropagation(),
-    style: {
-      position: 'absolute',
-      top: 38,
-      left: 0,
-      background: K.bg,
-      border: K.bd,
-      borderRadius: K.rlg,
-      boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
-      zIndex: 999,
-      minWidth: 180,
-      padding: '6px 0',
-      overflow: 'hidden'
-    }
-  }, menu.id === 'file' && React.createElement(React.Fragment, null, React.createElement(MenuItem, {
-    icon: "💾",
-    label: "バックアップをPCに保存（全データ）",
-    onClick: () => {
-      saveData();
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "📂",
-    label: "バックアップから読み込み（全データ）",
-    isFile: true,
-    accept: ".json",
-    onChange: e => {
-      loadData(e);
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuDivider, null), React.createElement(MenuLabel, {
-    text: "クラウド下書き・履歴"
-  }), SB_ENABLED && React.createElement(MenuItem, {
-    icon: "💾",
-    label: draftSaving ? '下書き保存中…' : '下書き保存',
-    onClick: () => {
-      saveDraftToCloud();
-      setOpenMenu(null);
-    }
-  }), SB_ENABLED && React.createElement(MenuItem, {
-    icon: "📂",
-    label: '下書き読込' + (draftSavedAt ? '（' + fmtStamp(draftSavedAt) + '）' : ''),
-    onClick: () => {
-      loadDraftFromCloud();
-      setOpenMenu(null);
-    }
-  }), SB_ENABLED && React.createElement(MenuItem, {
-    icon: "📥",
-    label: "予定表CSV取込",
-    onClick: () => {
-      setOpenMenu(null);
-      pickScheduleCSV();
-    }
-  }), SB_ENABLED && React.createElement(MenuItem, {
-    icon: "🕘",
-    label: '履歴' + (shiftHistory.length > 0 ? '(' + shiftHistory.length + ')' : ''),
-    onClick: () => {
-      openHistoryPanel();
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuDivider, null), React.createElement(MenuLabel, {
-    text: "危険操作"
-  }), React.createElement(MenuItem, {
-    icon: "⚠️",
-    label: "初期化...",
-    danger: true,
-    onClick: () => {
-      setOpenMenu(null);
-      var choice = window.prompt('【リセットの種類】\n1 → 今月シフトのみ\n2 → 全月シフト\n3 → 完全リセット\n番号を入力:');
-      if (choice === '1') {
-        if (window.confirm('今月のシフトをリセットします。よろしいですか？')) {
-          setAsgn(p => {
-            var n = {
-              ...p
-            };
-            dates.forEach(d => {
-              delete n[tdk(d)];
-            });
-            return n;
-          });
-          setTmps(p => {
-            var n = {
-              ...p
-            };
-            dates.forEach(d => {
-              delete n[tdk(d)];
-            });
-            return n;
-          });
-          setManualExclusions(p => {
-            var n = {
-              ...p
-            };
-            dates.forEach(d => {
-              delete n[tdk(d)];
-            });
-            return n;
-          });
-          setARes(null);
-          setApid(null);
-        }
-      } else if (choice === '2') {
-        if (window.confirm('全月シフトをリセットします。')) {
-          setAsgn({});
-          setTmps({});
-          setManualExclusions({});
-          setARes(null);
-          setApid(null);
-        }
-      } else if (choice === '3') {
-        if (window.confirm('【警告】全データを消去します。元に戻せません。')) {
-          localStorage.removeItem(LS_KEY);
-          window.location.reload();
-        }
-      }
-    }
-  }), CLINIC_MODE && APP_CLINIC === ORG_CONFIG.legacyMigrationClinic && React.createElement(React.Fragment, null, React.createElement(MenuDivider, null), React.createElement(MenuLabel, {
-    text: "クリニック移行"
-  }), React.createElement(MenuItem, {
-    icon: "🔁",
-    label: "駅前データを移行(初回のみ)",
-    onClick: () => {
-      setOpenMenu(null);
-      migrateEkimaeFromMain();
-    }
-  }))), menu.id === 'requests' && React.createElement(React.Fragment, null, React.createElement(MenuItem, {
-    icon: "🌸",
-    label: "有給の申請",
-    onClick: () => openRequestSection('paid'),
-    active: tab === 'paid'
-  }), React.createElement(MenuItem, {
-    icon: "🙋",
-    label: "出勤希望の挙手",
-    onClick: () => openRequestSection('wish'),
-    active: tab === 'paid'
-  }), React.createElement(MenuItem, {
-    icon: "🚩",
-    label: "管理者へのメッセージ",
-    onClick: () => openRequestSection('msg'),
-    active: tab === 'paid'
-  }), React.createElement(MenuItem, {
-    icon: "📢",
-    label: "連絡板",
-    onClick: () => {
-      openBoard();
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "🕒",
-    label: '打刻修正申請' + (pendingTimecardCorrections().length ? '（' + pendingTimecardCorrections().length + '件）' : ''),
-    onClick: openTimecardCorrectionPanelFromMenu,
-    active: showTimecardCorrectionPanel
-  }), React.createElement(MenuItem, {
-    icon: "🖨",
-    label: "月次申請履歴PDF",
-    onClick: openRequestDisplayPanel
-  }), SB_ENABLED && React.createElement(MenuItem, {
-    icon: "📶",
-    label: "スマホの接続確認",
-    onClick: openSyncPanel
-  })), menu.id === 'settings' && React.createElement(React.Fragment, null, React.createElement(MenuLabel, {
-    text: "スタッフ・診療"
-  }), React.createElement(MenuItem, {
-    icon: "👤",
-    label: "スタッフ",
-    onClick: () => {
-      setTab('staff');
-      setOpenMenu(null);
-    },
-    active: tab === 'staff'
-  }), APP_UNIT === 'doctor' && React.createElement(MenuItem, {
-    icon: "🏥",
-    label: "診療枠",
-    onClick: () => {
-      setTab('ref');
-      setOpenMenu(null);
-    },
-    active: tab === 'ref'
-  }), APP_UNIT === 'doctor' && React.createElement(MenuItem, {
-    icon: "🚪",
-    label: "医師休診・外来枠設定",
-    onClick: () => {
-      setTab('shift');
-      setShowOutpatientClosurePanel(p => !p);
-      setOpenMenu(null);
-    },
-    active: showOutpatientClosurePanel
-  }), React.createElement(MenuItem, {
-    icon: "📊",
-    label: "必要人数",
-    onClick: () => {
-      setTab('req');
-      setOpenMenu(null);
-    },
-    active: tab === 'req'
-  }), React.createElement(MenuDivider, null), React.createElement(MenuLabel, {
-    text: "認証"
-  }), React.createElement(MenuItem, {
-    icon: "🔑",
-    label: apiKey ? 'APIキー設定済' : 'APIキー未設定',
-    onClick: () => {
-      setTab('shift');
-      setShowKeyPanel(p => !p);
-      setKeyInput(apiKey);
-      setOpenMenu(null);
-    },
-    active: showKeyPanel
-  }), React.createElement(MenuItem, {
-    icon: "🗓",
-    label: surgeryCalUrl ? '手術カレンダー連携済' : '手術カレンダー未設定',
-    onClick: () => {
-      setTab('shift');
-      setShowSurgeryCalPanel(p => !p);
-      setSurgeryCalInput(surgeryCalUrl);
-      setOpenMenu(null);
-    },
-    active: showSurgeryCalPanel
-  }), React.createElement(MenuItem, {
-    icon: "🔐",
-    label: "管理者PIN変更",
-    onClick: () => {
-      setTab('shift');
-      setShowAdminPinSetting(p => !p);
-      setOpenMenu(null);
-    },
-    active: showAdminPinSetting
-  })), menu.id === 'design' && React.createElement(React.Fragment, null, React.createElement(MenuItem, {
-    icon: "🗓",
-    label: "ベースシフト",
-    onClick: () => {
-      setTab('base');
-      setOpenMenu(null);
-    },
-    active: tab === 'base'
-  }), React.createElement(MenuItem, {
-    icon: "📅",
-    label: "シフト表",
-    onClick: () => {
-      setTab('shift');
-      setOpenMenu(null);
-    },
-    active: tab === 'shift'
-  }), React.createElement(MenuItem, {
-    icon: "🕰",
-    label: "勤務可能時間",
-    onClick: () => openCheckPanel(setShowAvailPanel, showAvailPanel),
-    active: showAvailPanel
-  }), APP_UNIT === 'doctor' && React.createElement(MenuItem, {
-    icon: "💉",
-    label: "麻酔科の先生をまとめて入れる",
-    onClick: () => {
-      setTab('shift');
-      setAnesBulk({
-        text: ''
-      });
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuDivider, null), !isCoord && (curMonthLockedAt ? React.createElement(MenuItem, {
-    icon: "🔒",
-    label: '確定済み（' + fmtStamp(curMonthLockedAt) + '）解除',
-    onClick: () => {
-      unlockCurrentMonth();
-      setOpenMenu(null);
-    }
-  }) : React.createElement(MenuItem, {
-    icon: "🔓",
-    label: "シフトを確定（ロック）",
-    onClick: () => {
-      lockCurrentMonth();
-      setOpenMenu(null);
-    }
-  })), React.createElement(MenuItem, {
-    icon: "⏱",
-    label: "勤務時間集計",
-    onClick: () => openCheckPanel(setShowHoursPanel, showHoursPanel),
-    active: showHoursPanel
-  }), !isCoord && React.createElement(MenuItem, {
-    icon: "👤",
-    label: "スタッフごとのチェック",
-    onClick: () => openCheckPanel(setShowStaffCheck, showStaffCheck),
-    active: showStaffCheck
-  }), !isCoord && React.createElement(MenuItem, {
-    icon: "🔎",
-    label: "最終チェック",
-    onClick: () => {
-      setTab('shift');
-      setShowFinalCheck(true);
-      setOpenMenu(null);
-    },
-    active: showFinalCheck
-  }), !isCoord && advMenu && React.createElement(React.Fragment, null, React.createElement(MenuDivider, null), React.createElement(MenuItem, {
-    icon: "🤖",
-    label: aLoad ? '生成中...' : totalExclusions > 0 ? '修正を反映して再作成' : '自動シフト作成',
-    onClick: () => {
-      if (!aLoad) {
-        doAuto();
-        setOpenMenu(null);
-      }
-    }
-  }), React.createElement(MenuItem, {
-    icon: "⚖",
-    label: "配置を自動調整（無人帯・偏り・超過）",
-    onClick: () => {
-      applyOvertimeRelief();
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "⏱",
-    label: "拘束時間を最適化",
-    onClick: () => {
-      applySpanCompaction();
-      setOpenMenu(null);
-    }
-  }), preReliefAsgn != null && React.createElement(MenuItem, {
-    icon: "↩",
-    label: "自動調整を元に戻す",
-    onClick: () => {
-      undoOvertimeRelief();
-      setOpenMenu(null);
-    }
-  }), totalExclusions > 0 && React.createElement(MenuItem, {
-    icon: "🧹",
-    label: '除外リセット（' + totalExclusions + '件）',
-    onClick: () => {
-      setManualExclusions({});
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "📊",
-    label: "達成レポート",
-    onClick: () => openCheckPanel(setShowReportPanel, showReportPanel),
-    active: showReportPanel
-  }), React.createElement(MenuItem, {
-    icon: "🕖",
-    label: "退勤時刻チェック",
-    onClick: () => openCheckPanel(setShowLeaveAudit, false),
-    active: showLeaveAudit
-  })), !isCoord && React.createElement(MenuDivider, null), !isCoord && React.createElement(MenuItem, {
-    icon: "⚙",
-    label: advMenu ? 'かんたん表示に戻す' : 'くわしい機能を表示',
-    onClick: toggleAdvMenu
-  })), menu.id === 'output' && React.createElement(React.Fragment, null, React.createElement(MenuItem, {
-    icon: "🖨",
-    label: "カレンダーPDF",
-    onClick: () => {
-      exportPDF();
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "👤",
-    label: "個人別PDF",
-    onClick: () => {
-      exportStaffPDF();
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "📊",
-    label: "Excel(CSV)",
-    onClick: () => {
-      exportExcel();
-      setOpenMenu(null);
-    }
-  }), APP_UNIT === 'clerk' && React.createElement(MenuItem, {
-    icon: "🧩",
-    label: "ポジション表の作成",
-    onClick: () => {
-      exportClerkPositionTable();
-      setOpenMenu(null);
-    }
-  }), APP_UNIT === 'clerk' && React.createElement(MenuItem, {
-    icon: "🕐",
-    label: "タイムスケジュール表（選択日）",
-    onClick: () => {
-      setTsPopup({
-        dk: selDk || tdk(new Date())
-      });
-      setOpenMenu(null);
-    }
-  }), APP_UNIT === 'clerk' && React.createElement(MenuItem, {
-    icon: "🧩",
-    label: "ポジション表（選択日）",
-    onClick: () => {
-      setPosPopup({
-        dk: selDk || tdk(new Date())
-      });
-      setOpenMenu(null);
-    }
-  }))))))), React.createElement("button", {
-    className: "mobile-menu-btn",
-    onClick: e => {
-      e.stopPropagation();
-      setOpenMenu(openMenu === 'mobile' ? null : 'mobile');
-    },
-    style: {
-      display: 'none',
-      padding: '6px 10px',
-      border: 'none',
-      background: K.bg,
-      cursor: 'pointer',
-      fontSize: 22,
-      marginLeft: 8,
-      flexShrink: 0,
-      zIndex: 1000
-    }
-  }, openMenu === 'mobile' ? '✕' : '☰'), openMenu === 'mobile' && React.createElement("div", {
-    onClick: e => e.stopPropagation(),
-    style: {
-      position: 'fixed',
-      top: 50,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      background: K.bg,
-      border: K.bd,
-      boxShadow: '0 8px 24px rgba(0,0,0,0.15)',
-      zIndex: 999,
-      padding: '8px 0',
-      overflowY: 'auto',
-      WebkitOverflowScrolling: 'touch',
-      overscrollBehavior: 'contain',
-      touchAction: 'pan-y'
-    }
-  }, !isCoord && React.createElement(React.Fragment, null, React.createElement(MenuLabel, {
-    text: "ファイル"
-  }), React.createElement(MenuItem, {
-    icon: "💾",
-    label: "バックアップをPCに保存（全データ）",
-    onClick: () => {
-      saveData();
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "📂",
-    label: "バックアップから読み込み（全データ）",
-    isFile: true,
-    accept: ".json",
-    onChange: e => {
-      loadData(e);
-      setOpenMenu(null);
-    }
-  }), SB_ENABLED && React.createElement(MenuItem, {
-    icon: "💾",
-    label: draftSaving ? '下書き保存中…' : '下書き保存',
-    onClick: () => {
-      saveDraftToCloud();
-      setOpenMenu(null);
-    }
-  }), SB_ENABLED && React.createElement(MenuItem, {
-    icon: "📂",
-    label: '下書き読込' + (draftSavedAt ? '（' + fmtStamp(draftSavedAt) + '）' : ''),
-    onClick: () => {
-      loadDraftFromCloud();
-      setOpenMenu(null);
-    }
-  }), SB_ENABLED && React.createElement(MenuItem, {
-    icon: "📥",
-    label: "予定表CSV取込",
-    onClick: () => {
-      setOpenMenu(null);
-      pickScheduleCSV();
-    }
-  }), SB_ENABLED && React.createElement(MenuItem, {
-    icon: "🕘",
-    label: '履歴' + (shiftHistory.length > 0 ? '(' + shiftHistory.length + ')' : ''),
-    onClick: () => {
-      openHistoryPanel();
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "⚠️",
-    label: "初期化...",
-    danger: true,
-    onClick: () => {
-      setOpenMenu(null);
-      var choice = window.prompt('1→今月 2→全月 3→完全リセット');
-      if (choice === '1') {
-        if (window.confirm('今月をリセット？')) {
-          setAsgn(p => {
-            var n = {
-              ...p
-            };
-            dates.forEach(d => {
-              delete n[tdk(d)];
-            });
-            return n;
-          });
-          setTmps(p => {
-            var n = {
-              ...p
-            };
-            dates.forEach(d => {
-              delete n[tdk(d)];
-            });
-            return n;
-          });
-        }
-      } else if (choice === '2') {
-        if (window.confirm('全月リセット？')) {
-          setAsgn({});
-          setTmps({});
-        }
-      } else if (choice === '3') {
-        if (window.confirm('完全リセット？')) {
-          localStorage.removeItem(LS_KEY);
-          window.location.reload();
-        }
-      }
-    }
-  }), CLINIC_MODE && APP_CLINIC === ORG_CONFIG.legacyMigrationClinic && React.createElement(MenuItem, {
-    icon: "🔁",
-    label: "駅前データを移行(初回のみ)",
-    onClick: () => {
-      setOpenMenu(null);
-      migrateEkimaeFromMain();
-    }
-  }), React.createElement(MenuDivider, null)), React.createElement(MenuLabel, {
-    text: "申請"
-  }), React.createElement(MenuItem, {
-    icon: "🌸",
-    label: "有給の申請",
-    onClick: () => openRequestSection('paid'),
-    active: tab === 'paid'
-  }), React.createElement(MenuItem, {
-    icon: "🙋",
-    label: "出勤希望の挙手",
-    onClick: () => openRequestSection('wish'),
-    active: tab === 'paid'
-  }), React.createElement(MenuItem, {
-    icon: "🚩",
-    label: "管理者へのメッセージ",
-    onClick: () => openRequestSection('msg'),
-    active: tab === 'paid'
-  }), React.createElement(MenuItem, {
-    icon: "📢",
-    label: "連絡板",
-    onClick: () => {
-      openBoard();
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "🕒",
-    label: '打刻修正申請' + (pendingTimecardCorrections().length ? '（' + pendingTimecardCorrections().length + '件）' : ''),
-    onClick: openTimecardCorrectionPanelFromMenu,
-    active: showTimecardCorrectionPanel
-  }), React.createElement(MenuItem, {
-    icon: "🖨",
-    label: "月次申請履歴PDF",
-    onClick: openRequestDisplayPanel
-  }), SB_ENABLED && React.createElement(MenuItem, {
-    icon: "📶",
-    label: "スマホの接続確認",
-    onClick: openSyncPanel
-  }), React.createElement(MenuDivider, null), !isCoord && React.createElement(React.Fragment, null, React.createElement(MenuLabel, {
-    text: "設定"
-  }), React.createElement(MenuItem, {
-    icon: "👤",
-    label: "スタッフ",
-    onClick: () => {
-      setTab('staff');
-      setOpenMenu(null);
-    },
-    active: tab === 'staff'
-  }), React.createElement(MenuItem, {
-    icon: "🏥",
-    label: "診療枠",
-    onClick: () => {
-      setTab('ref');
-      setOpenMenu(null);
-    },
-    active: tab === 'ref'
-  }), React.createElement(MenuItem, {
-    icon: "📊",
-    label: "必要人数",
-    onClick: () => {
-      setTab('req');
-      setOpenMenu(null);
-    },
-    active: tab === 'req'
-  }), React.createElement(MenuItem, {
-    icon: "🔑",
-    label: apiKey ? 'APIキー設定済' : 'APIキー未設定',
-    onClick: () => {
-      setTab('shift');
-      setShowKeyPanel(p => !p);
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "🗓",
-    label: surgeryCalUrl ? '手術カレンダー連携済' : '手術カレンダー未設定',
-    onClick: () => {
-      setTab('shift');
-      setShowSurgeryCalPanel(p => !p);
-      setSurgeryCalInput(surgeryCalUrl);
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "🔐",
-    label: "管理者PIN変更",
-    onClick: () => {
-      setTab('shift');
-      setShowAdminPinSetting(p => !p);
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuDivider, null)), React.createElement(MenuLabel, {
-    text: "シフト設計"
-  }), React.createElement(MenuItem, {
-    icon: "🗓",
-    label: "ベースシフト",
-    onClick: () => {
-      setTab('base');
-      setOpenMenu(null);
-    },
-    active: tab === 'base'
-  }), React.createElement(MenuItem, {
-    icon: "📅",
-    label: "シフト表",
-    onClick: () => {
-      setTab('shift');
-      setOpenMenu(null);
-    },
-    active: tab === 'shift'
-  }), React.createElement(MenuItem, {
-    icon: "🕰",
-    label: "勤務可能時間",
-    onClick: () => openCheckPanel(setShowAvailPanel, showAvailPanel),
-    active: showAvailPanel
-  }), APP_UNIT === 'doctor' && React.createElement(MenuItem, {
-    icon: "💉",
-    label: "麻酔科の先生をまとめて入れる",
-    onClick: () => {
-      setTab('shift');
-      setAnesBulk({
-        text: ''
-      });
-      setOpenMenu(null);
-    }
-  }), !isCoord && (curMonthLockedAt ? React.createElement(MenuItem, {
-    icon: "🔒",
-    label: '確定済み（' + fmtStamp(curMonthLockedAt) + '）解除',
-    onClick: () => {
-      unlockCurrentMonth();
-      setOpenMenu(null);
-    }
-  }) : React.createElement(MenuItem, {
-    icon: "🔓",
-    label: "シフトを確定（ロック）",
-    onClick: () => {
-      lockCurrentMonth();
-      setOpenMenu(null);
-    }
-  })), React.createElement(MenuItem, {
-    icon: "⏱",
-    label: "勤務時間集計",
-    onClick: () => openCheckPanel(setShowHoursPanel, showHoursPanel),
-    active: showHoursPanel
-  }), !isCoord && React.createElement(MenuItem, {
-    icon: "👤",
-    label: "スタッフごとのチェック",
-    onClick: () => openCheckPanel(setShowStaffCheck, showStaffCheck),
-    active: showStaffCheck
-  }), !isCoord && React.createElement(MenuItem, {
-    icon: "🔎",
-    label: "最終チェック",
-    onClick: () => {
-      setTab('shift');
-      setShowFinalCheck(true);
-      setOpenMenu(null);
-    },
-    active: showFinalCheck
-  }), !isCoord && advMenu && React.createElement(React.Fragment, null, React.createElement(MenuItem, {
-    icon: "🤖",
-    label: aLoad ? '生成中...' : totalExclusions > 0 ? '修正を反映して再作成' : '自動シフト作成',
-    onClick: () => {
-      if (!aLoad) {
-        doAuto();
-        setOpenMenu(null);
-      }
-    }
-  }), React.createElement(MenuItem, {
-    icon: "⚖",
-    label: "配置を自動調整（無人帯・偏り・超過）",
-    onClick: () => {
-      applyOvertimeRelief();
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "⏱",
-    label: "拘束時間を最適化",
-    onClick: () => {
-      applySpanCompaction();
-      setOpenMenu(null);
-    }
-  }), preReliefAsgn != null && React.createElement(MenuItem, {
-    icon: "↩",
-    label: "自動調整を元に戻す",
-    onClick: () => {
-      undoOvertimeRelief();
-      setOpenMenu(null);
-    }
-  }), totalExclusions > 0 && React.createElement(MenuItem, {
-    icon: "🧹",
-    label: '除外リセット（' + totalExclusions + '件）',
-    onClick: () => {
-      setManualExclusions({});
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "📊",
-    label: "達成レポート",
-    onClick: () => openCheckPanel(setShowReportPanel, showReportPanel),
-    active: showReportPanel
-  }), React.createElement(MenuItem, {
-    icon: "🕖",
-    label: "退勤時刻チェック",
-    onClick: () => openCheckPanel(setShowLeaveAudit, false),
-    active: showLeaveAudit
-  })), !isCoord && React.createElement(MenuItem, {
-    icon: "⚙",
-    label: advMenu ? 'かんたん表示に戻す' : 'くわしい機能を表示',
-    onClick: toggleAdvMenu
-  }), React.createElement(MenuDivider, null), React.createElement(MenuLabel, {
-    text: "出力"
-  }), React.createElement(MenuItem, {
-    icon: "🖨",
-    label: "カレンダーPDF",
-    onClick: () => {
-      exportPDF();
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "👤",
-    label: "個人別PDF",
-    onClick: () => {
-      exportStaffPDF();
-      setOpenMenu(null);
-    }
-  }), React.createElement(MenuItem, {
-    icon: "📊",
-    label: "Excel(CSV)",
-    onClick: () => {
-      exportExcel();
-      setOpenMenu(null);
-    }
-  }), APP_UNIT === 'clerk' && React.createElement(MenuItem, {
-    icon: "🧩",
-    label: "ポジション表の作成",
-    onClick: () => {
-      exportClerkPositionTable();
-      setOpenMenu(null);
-    }
-  }), APP_UNIT === 'clerk' && React.createElement(MenuItem, {
-    icon: "🕐",
-    label: "タイムスケジュール表（選択日）",
-    onClick: () => {
-      setTsPopup({
-        dk: selDk || tdk(new Date())
-      });
-      setOpenMenu(null);
-    }
-  }), APP_UNIT === 'clerk' && React.createElement(MenuItem, {
-    icon: "🧩",
-    label: "ポジション表（選択日）",
-    onClick: () => {
-      setPosPopup({
-        dk: selDk || tdk(new Date())
-      });
-      setOpenMenu(null);
-    }
-  })))), openMenu && React.createElement("div", {
+  }), openMenu && React.createElement("div", {
     onClick: () => setOpenMenu(null),
     style: {
       position: 'fixed',
       inset: 0,
       zIndex: 998
     }
-  }), appMode === 'admin' && React.createElement("div", {
+  }), ['shift', 'base'].includes(tab) && React.createElement(SubNav, {
+    items: [{
+      id: 'shift',
+      label: 'カレンダー',
+      on: tab === 'shift' && !showHoursPanel && !showStaffCheck && !showAvailPanel
+    }, {
+      id: 'base',
+      label: 'ベースシフト',
+      on: tab === 'base'
+    }, {
+      id: 'load',
+      label: '勤務の偏り',
+      on: tab === 'shift' && showHoursPanel
+    }, {
+      id: 'check',
+      label: '公開前の確認',
+      on: tab === 'shift' && showStaffCheck,
+      hide: isCoord
+    }, {
+      id: 'avail',
+      label: '勤務できる時間',
+      on: tab === 'shift' && showAvailPanel
+    }, {
+      id: 'anes',
+      label: '麻酔科の先生をまとめて入れる',
+      hide: APP_UNIT !== 'doctor' || isCoord
+    }],
+    onGo: id => {
+      if (id === 'anes') {
+        goView('shift');
+        setAnesBulk({
+          text: ''
+        });
+      } else goView(id);
+    }
+  }, React.createElement(DropMenu, {
+    id: "print",
+    label: "🖨 印刷・Excel",
+    open: openMenu,
+    setOpen: setOpenMenu
+  }, React.createElement(MenuItem, {
+    icon: "🖨",
+    label: "カレンダー",
+    onClick: () => {
+      exportPDF();
+      setOpenMenu(null);
+    }
+  }), React.createElement(MenuItem, {
+    icon: "👤",
+    label: "個人別",
+    onClick: () => {
+      exportStaffPDF();
+      setOpenMenu(null);
+    }
+  }), React.createElement(MenuItem, {
+    icon: "📊",
+    label: "Excel（CSV）",
+    onClick: () => {
+      exportExcel();
+      setOpenMenu(null);
+    }
+  }), APP_UNIT === 'clerk' && React.createElement(MenuItem, {
+    icon: "🧩",
+    label: "ポジション表の作成",
+    onClick: () => {
+      exportClerkPositionTable();
+      setOpenMenu(null);
+    }
+  }), APP_UNIT === 'clerk' && React.createElement(MenuItem, {
+    icon: "🕐",
+    label: "タイムスケジュール表（選んだ日）",
+    onClick: () => {
+      setTsPopup({
+        dk: selDk || tdk(new Date())
+      });
+      setOpenMenu(null);
+    }
+  }), APP_UNIT === 'clerk' && React.createElement(MenuItem, {
+    icon: "🧩",
+    label: "ポジション表（選んだ日）",
+    onClick: () => {
+      setPosPopup({
+        dk: selDk || tdk(new Date())
+      });
+      setOpenMenu(null);
+    }
+  })), React.createElement(DropMenu, {
+    id: "more",
+    label: "その他",
+    open: openMenu,
+    setOpen: setOpenMenu
+  }, React.createElement(MenuItem, {
+    icon: "↩",
+    label: "前の版に戻す",
+    onClick: () => {
+      goView('shift');
+      setShowVer(true);
+    }
+  }), SB_ENABLED && !isCoord && React.createElement(MenuItem, {
+    icon: "📌",
+    label: markingDecision ? '確定中…' : '公開中のシフトを決定版として残す',
+    onClick: () => {
+      setOpenMenu(null);
+      markDecision();
+    }
+  }), totalExclusions > 0 && React.createElement(MenuItem, {
+    icon: "🧹",
+    label: '名前の除外をすべて戻す（' + totalExclusions + '件）',
+    onClick: () => {
+      setOpenMenu(null);
+      if (window.confirm('カレンダーで除外にした名前を、すべて元に戻します。よろしいですか？')) setManualExclusions({});
+    }
+  }), !isCoord && curMonthLockedAt && React.createElement(MenuItem, {
+    icon: "🔓",
+    label: "この月のロックを解除",
+    onClick: () => {
+      unlockCurrentMonth();
+      setOpenMenu(null);
+    }
+  }))), tab === 'paid' && (() => {
+    var c = requestCounts();
+    return React.createElement(SubNav, {
+      items: [{
+        id: 'paid',
+        label: '休み・有給',
+        n: c.paid,
+        on: reqSec === 'paid'
+      }, {
+        id: 'wish',
+        label: '出勤できる日',
+        n: c.wish,
+        on: reqSec === 'wish'
+      }, {
+        id: 'timecard',
+        label: '打刻の修正',
+        n: c.timecard,
+        on: reqSec === 'timecard'
+      }, {
+        id: 'msg',
+        label: 'メッセージ',
+        n: c.msg,
+        on: reqSec === 'msg'
+      }, {
+        id: 'board',
+        label: '連絡板'
+      }],
+      onGo: id => id === 'board' ? openBoard() : goView(id)
+    });
+  })(), ['staff', 'req', 'ref', 'closure', 'pin', 'keep'].includes(tab) && React.createElement(SubNav, {
+    items: [{
+      id: 'staff',
+      label: 'スタッフ',
+      on: tab === 'staff'
+    }, {
+      id: 'req',
+      label: '必要人数',
+      on: tab === 'req'
+    }, {
+      id: 'ref',
+      label: '診療枠',
+      on: tab === 'ref'
+    }, {
+      id: 'closure',
+      label: '休診',
+      on: tab === 'closure'
+    }, {
+      id: 'pin',
+      label: '暗証番号',
+      on: tab === 'pin'
+    }, {
+      id: 'keep',
+      label: '困ったとき',
+      on: tab === 'keep'
+    }],
+    onGo: goView
+  }), hasUnpublished && React.createElement("div", {
     style: {
       display: 'flex',
       alignItems: 'center',
       gap: 10,
       flexWrap: 'wrap',
       padding: '8px 16px',
-      background: hasUnpublished ? '#FFFBEB' : '#F8FAFC',
-      borderBottom: '1px solid ' + (hasUnpublished ? '#FCD34D' : '#E2E8F0')
+      background: '#FFFBEB',
+      borderBottom: '1px solid #FCD34D'
     }
   }, React.createElement("span", {
     style: {
-      fontSize: 11,
-      color: K.textS,
-      whiteSpace: 'nowrap'
-    }
-  }, "自動保存: ", localSavedAt ? fmtHHMM(localSavedAt) : '—', "（この端末）"), React.createElement("span", {
-    title: '設計中のシフトは自動でクラウドの下書きに共有され、他のパソコンの管理者画面にも自動で表示されます（スタッフには公開するまで見えません）。',
-    style: {
-      fontSize: 11,
-      color: K.textS,
-      whiteSpace: 'nowrap'
-    }
-  }, "☁ 管理者間で共有: ", draftSyncAt ? fmtHHMM(draftSyncAt) : draftSavedAt ? fmtHHMM(draftSavedAt) : '—'), hasUnpublished ? React.createElement(React.Fragment, null, React.createElement("span", {
-    style: {
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: 700,
       color: '#92400E'
     }
-  }, "⚠️ この変更はまだスタッフに公開されていません"), React.createElement("button", {
+  }, "この変更は、まだスタッフに公開されていません"), React.createElement("span", {
+    style: {
+      fontSize: 12,
+      color: '#92400E'
+    }
+  }, "下書きは自動で保存しています", localSavedAt ? '（' + fmtHHMM(localSavedAt) + '）' : ''), React.createElement("button", {
     onClick: publishToCloud,
     disabled: publishing,
-    title: "スタッフのスマホ・他のパソコンに反映します（クラウドへ保存）",
+    title: "スタッフのスマホ・ほかのパソコンに反映します",
     style: {
       marginLeft: 'auto',
-      padding: '5px 16px',
+      padding: '7px 18px',
       borderRadius: K.rmd,
-      fontSize: 12,
+      fontSize: 13,
       fontWeight: 700,
       cursor: publishing ? 'wait' : 'pointer',
-      whiteSpace: 'nowrap',
-      border: '1px solid #16A34A',
-      background: '#16A34A',
+      border: '1px solid #15803D',
+      background: '#15803D',
       color: '#fff'
     }
-  }, publishing ? '公開中…' : '☁ いま公開する')) : React.createElement("span", {
+  }, publishing ? '公開中…' : 'いま公開する')), tab === 'today' && React.createElement(TodayView, {
+    counts: requestCounts(),
+    onGo: goView,
+    hasUnpublished: hasUnpublished
+  }), tab === 'close' && React.createElement("div", {
     style: {
-      fontSize: 12,
-      fontWeight: 600,
-      color: '#16A34A'
+      padding: 24,
+      maxWidth: 640
     }
-  }, "✅ スタッフに公開済みです")), tab === 'shift' && React.createElement("div", {
+  }, React.createElement("h2", {
+    style: {
+      fontSize: 20,
+      marginBottom: 8
+    }
+  }, "月末の締め"), React.createElement("p", {
+    style: {
+      fontSize: 15,
+      lineHeight: 1.8,
+      color: '#475569'
+    }
+  }, "この画面は、いぐち用のタイムカードを作ったあとに使えるようになります。打刻一覧、シフトとの違い、税理士に出すデータ、麻酔科の先生の支払いをここにまとめます。")), tab === 'keep' && React.createElement("div", {
+    style: {
+      padding: 16,
+      maxWidth: 760,
+      display: 'grid',
+      gap: 12
+    }
+  }, [['以前のシフトに戻したい', '公開したシフトの履歴を開きます。中身を見てから戻せます。', '履歴を開く', () => {
+    setTab('shift');
+    openHistoryPanel();
+  }], ['スマホからの申請が届かない', 'スタッフのスマホがつながっているかを確かめます。', '接続を確かめる', openSyncPanel], ['パソコンにも控えを残したい', '今のデータをファイルに保存します。', '控えを保存', saveData]].map(([t, d, b, f]) => React.createElement("div", {
+    key: t,
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 16,
+      flexWrap: 'wrap',
+      background: '#fff',
+      border: '1px solid #E2E8F0',
+      borderRadius: 12,
+      padding: 16
+    }
+  }, React.createElement("div", {
+    style: {
+      flex: '1 1 280px'
+    }
+  }, React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      fontSize: 15
+    }
+  }, t), React.createElement("div", {
+    style: {
+      fontSize: 13,
+      color: '#64748B',
+      marginTop: 4
+    }
+  }, d)), React.createElement("button", {
+    onClick: f,
+    style: {
+      padding: '9px 18px',
+      border: '1px solid #185FA5',
+      borderRadius: 8,
+      background: '#fff',
+      color: '#185FA5',
+      fontWeight: 700,
+      fontSize: 14,
+      cursor: 'pointer'
+    }
+  }, b))), React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 16,
+      flexWrap: 'wrap',
+      background: '#fff',
+      border: '1px solid #E2E8F0',
+      borderRadius: 12,
+      padding: 16
+    }
+  }, React.createElement("div", {
+    style: {
+      flex: '1 1 280px'
+    }
+  }, React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      fontSize: 15
+    }
+  }, "保存した控えから戻したい"), React.createElement("div", {
+    style: {
+      fontSize: 13,
+      color: '#64748B',
+      marginTop: 4
+    }
+  }, "控えのファイルを選ぶと、今のデータがその中身に入れかわります。")), React.createElement("input", {
+    type: "file",
+    accept: ".json",
+    onChange: loadData,
+    style: {
+      fontSize: 13
+    }
+  }))), tab === 'shift' && React.createElement("div", {
     style: {
       padding: 16
     }
@@ -22934,6 +22036,7 @@ ${bodyHtml}
   }, "完了まで30秒〜1分ほどかかります。画面を閉じずにお待ちください。"))), (() => {
     var st = verNav && verNav.mk === y + '-' + String(m).padStart(2, '0') ? verNav : null;
     var old = !!(st && st.idx >= 0);
+    if (!old && !showVer) return null;
     var it = old ? st.items[st.idx] : null;
     var noOlder = !!(st && st.idx >= st.items.length - 1);
     var arrow = dis => ({
@@ -22996,7 +22099,7 @@ ${bodyHtml}
         lineHeight: 1.6,
         flex: '1 1 260px'
       }
-    }, "前の版を表示中です（スタッフにはまだ公開されていません）。この版に戻すなら「☁ 保存して公開」、やめるなら右のボタンを押してください。"), React.createElement("button", {
+    }, "前の版を表示中です（スタッフにはまだ公開されていません）。この版に戻すなら「いま公開する」、やめるなら右のボタンを押してください。"), React.createElement("button", {
       onClick: verBackToCurrent,
       style: {
         padding: '5px 12px',
@@ -23055,17 +22158,13 @@ ${bodyHtml}
       alignItems: 'center',
       flexWrap: 'wrap'
     }
-  }, React.createElement("span", {
+  }, !hasUnpublished && shiftUpdatedAt && React.createElement("span", {
     style: {
-      fontSize: 11,
-      color: K.textS,
-      background: K.bgS,
-      border: K.bd,
-      borderRadius: 8,
-      padding: '3px 9px',
-      whiteSpace: 'nowrap'
+      fontSize: 12,
+      color: '#15803D',
+      fontWeight: 600
     }
-  }, "🕒 作成: ", shiftUpdatedAt ? fmtStamp(shiftUpdatedAt) : '—'), React.createElement("button", {
+  }, "公開済み（", fmtStamp(shiftUpdatedAt), "）"), React.createElement("button", {
     onClick: togglePendingMonth,
     disabled: pendingMonthSaving,
     title: curMonthPendingAt ? curMonthPendingAt === 'auto' ? m + '月は翌月以降のため自動で「未定」表示中です（シフトが決まるまでの既定表示）。公開したらタップして解除してください（公開ボタンとは別です）。' : m + '月はスタッフ画面で「未定」表示中です（' + fmtStamp(curMonthPendingAt) + ' 設定）。タップするとすぐ解除されます（公開ボタン不要）。' : m + '月をスタッフ画面で薄く＋「未定」ハンコつきで表示します（作成途中の月と伝わります）。タップするとすぐスタッフ画面に反映されます（公開ボタン不要）。',
@@ -23080,51 +22179,7 @@ ${bodyHtml}
       background: curMonthPendingAt ? '#FEF2F2' : K.bg,
       color: curMonthPendingAt ? '#B91C1C' : '#64748B'
     }
-  }, pendingMonthSaving ? '⏳ 反映中…' : curMonthPendingAt ? '🔴 「未定」表示中（' + m + '月' + (curMonthPendingAt === 'auto' ? '・自動' : '') + '・解除）' : '⚪ ' + m + '月を「未定」表示'), React.createElement("button", {
-    onClick: manualLocalSave,
-    title: 'この端末（このパソコン）に今すぐ保存します。\n※編集するたび自動でも保存され、設計中の内容はクラウドの下書きにも自動共有されます（他のパソコンの管理者画面にも表示）。\n※スタッフのスマホに反映するには右の「☁ 保存して公開」を押してください。',
-    style: {
-      padding: '5px 14px',
-      borderRadius: K.rmd,
-      fontSize: 12,
-      fontWeight: 700,
-      cursor: 'pointer',
-      whiteSpace: 'nowrap',
-      border: '1px solid ' + (saveFlash ? '#16A34A' : '#CBD5E1'),
-      background: saveFlash ? '#DCFCE7' : K.bg,
-      color: saveFlash ? '#166534' : '#334155'
-    }
-  }, saveFlash ? '✅ 保存しました' : '💾 保存'), SB_ENABLED && React.createElement("button", {
-    onClick: publishToCloud,
-    disabled: publishing,
-    title: "このシフトをスタッフ画面へ公開します。下書き保存とは別です。",
-    style: {
-      padding: '5px 14px',
-      borderRadius: K.rmd,
-      fontSize: 12,
-      fontWeight: 700,
-      cursor: publishing ? 'wait' : 'pointer',
-      whiteSpace: 'nowrap',
-      border: '1px solid ' + (hasUnpublished ? '#16A34A' : '#93C5FD'),
-      background: hasUnpublished ? '#16A34A' : '#EBF4FF',
-      color: hasUnpublished ? '#fff' : '#185FA5'
-    }
-  }, publishing ? '公開中…' : hasUnpublished ? '☁ 保存して公開（未公開あり）' : '☁ 公開済み'), SB_ENABLED && !isCoord && React.createElement("button", {
-    onClick: markDecision,
-    disabled: markingDecision,
-    title: '現在スタッフに公開中のシフトを、その対象月の「決定版」として確定します（月ごとに保存・直近4か月保持）。' + (decisionSnaps ? '\n確定済み: ' + Object.keys(decisionSnaps).sort().join(' / ') : ''),
-    style: {
-      padding: '5px 14px',
-      borderRadius: K.rmd,
-      fontSize: 12,
-      fontWeight: 700,
-      cursor: markingDecision ? 'wait' : 'pointer',
-      whiteSpace: 'nowrap',
-      border: '1px solid #FBBF24',
-      background: '#FFFBEB',
-      color: '#92400E'
-    }
-  }, markingDecision ? '確定中…' : '📌 決定版にする'), aErr && aErr !== 'AUTH_ERROR' && React.createElement("div", {
+  }, pendingMonthSaving ? '⏳ 反映中…' : curMonthPendingAt ? '🔴 「未定」表示中（' + m + '月' + (curMonthPendingAt === 'auto' ? '・自動' : '') + '・解除）' : '⚪ ' + m + '月を「未定」表示'), aErr && aErr !== 'AUTH_ERROR' && React.createElement("div", {
     style: {
       fontSize: 11,
       color: K.textD,
@@ -23183,534 +22238,7 @@ ${bodyHtml}
       padding: '0 4px',
       boxShadow: '0 0 0 2px #DC2626'
     }
-  }, "＋名前"), "＝確定後に追加した人")), showKeyPanel && React.createElement("div", {
-    style: {
-      background: K.bg,
-      border: K.bd,
-      borderRadius: K.rlg,
-      padding: 16,
-      marginBottom: 14,
-      borderLeft: '4px solid ' + K.textI
-    }
-  }, React.createElement("div", {
-    style: {
-      display: 'flex',
-      justifyContent: 'space-between',
-      alignItems: 'flex-start',
-      marginBottom: 10
-    }
-  }, React.createElement("div", null, React.createElement("div", {
-    style: {
-      fontWeight: 500,
-      fontSize: 14,
-      marginBottom: 4
-    }
-  }, "Anthropic APIキーの設定"), aErr === 'AUTH_ERROR' && React.createElement("div", {
-    style: {
-      fontSize: 12,
-      color: K.textD,
-      marginBottom: 6
-    }
-  }, "認証エラー。ローカルで使うにはAPIキーが必要です。"), React.createElement("div", {
-    style: {
-      fontSize: 12,
-      color: K.textS,
-      lineHeight: 1.6
-    }
-  }, React.createElement("a", {
-    href: "https://console.anthropic.com/settings/keys",
-    target: "_blank",
-    style: {
-      color: K.textI
-    }
-  }, "console.anthropic.com"), " から取得。ページを閉じると消去されます。")), React.createElement("button", {
-    onClick: () => setShowKeyPanel(false),
-    style: {
-      border: 'none',
-      background: 'none',
-      cursor: 'pointer',
-      fontSize: 18,
-      color: K.textS,
-      lineHeight: 1,
-      padding: 0,
-      marginLeft: 10
-    }
-  }, "×")), React.createElement("div", {
-    style: {
-      display: 'flex',
-      gap: 8,
-      alignItems: 'center'
-    }
-  }, React.createElement("input", {
-    type: "password",
-    value: keyInput,
-    onChange: e => setKeyInput(e.target.value),
-    placeholder: "sk-ant-api03-...",
-    style: {
-      flex: 1,
-      padding: '7px 10px',
-      border: K.bd2,
-      borderRadius: K.rmd,
-      fontSize: 13,
-      background: K.bg,
-      color: K.text
-    }
-  }), React.createElement("button", {
-    onClick: saveKey,
-    style: {
-      padding: '7px 16px',
-      background: K.bgI,
-      color: K.textI,
-      border: K.bdI,
-      borderRadius: K.rmd,
-      cursor: 'pointer',
-      fontSize: 13,
-      fontWeight: 500,
-      whiteSpace: 'nowrap'
-    }
-  }, "保存して閉じる"), apiKey && React.createElement("button", {
-    onClick: () => {
-      setApiKey('');
-      setKeyInput('');
-      localStorage.removeItem(SK + 'api_key');
-    },
-    style: {
-      padding: '7px 12px',
-      background: K.bgD,
-      color: K.textD,
-      border: K.bdD,
-      borderRadius: K.rmd,
-      cursor: 'pointer',
-      fontSize: 12
-    }
-  }, "クリア"))), showSurgeryCalPanel && React.createElement("div", {
-    style: {
-      background: K.bg,
-      border: K.bd,
-      borderRadius: K.rlg,
-      padding: 16,
-      marginBottom: 14,
-      borderLeft: '4px solid #DC2626'
-    }
-  }, React.createElement("div", {
-    style: {
-      display: 'flex',
-      justifyContent: 'space-between',
-      alignItems: 'flex-start',
-      marginBottom: 10
-    }
-  }, React.createElement("div", null, React.createElement("div", {
-    style: {
-      fontWeight: 500,
-      fontSize: 14,
-      marginBottom: 4
-    }
-  }, "🗓 手術Googleカレンダー連携"), React.createElement("div", {
-    style: {
-      fontSize: 12,
-      color: K.textS,
-      lineHeight: 1.6
-    }
-  }, "Google Apps ScriptのWebアプリURLをクラウド共通設定として登録します。管理者カレンダーを開くたびに最新の手術予定を読み、手術コマ名の横に ○ / ー を表示します。予定タイトルや患者IDは表示しません。")), React.createElement("button", {
-    onClick: () => setShowSurgeryCalPanel(false),
-    style: {
-      border: 'none',
-      background: 'none',
-      cursor: 'pointer',
-      fontSize: 18,
-      color: K.textS,
-      lineHeight: 1,
-      padding: 0,
-      marginLeft: 10
-    }
-  }, "×")), React.createElement("div", {
-    style: {
-      display: 'flex',
-      gap: 8,
-      alignItems: 'center',
-      flexWrap: 'wrap'
-    }
-  }, React.createElement("input", {
-    type: "url",
-    value: surgeryCalInput,
-    onChange: e => setSurgeryCalInput(e.target.value),
-    placeholder: "https://script.google.com/macros/s/.../exec",
-    style: {
-      flex: '1 1 360px',
-      padding: '7px 10px',
-      border: K.bd2,
-      borderRadius: K.rmd,
-      fontSize: 13,
-      background: K.bg,
-      color: K.text
-    }
-  }), React.createElement("button", {
-    onClick: async () => {
-      var v = (surgeryCalInput || '').trim();
-      if (SB_ENABLED) {
-        var ok = await SB.setSurgeryCalUrl(v);
-        if (!ok) {
-          alert('手術カレンダー連携URLのクラウド保存に失敗しました。通信状況をご確認ください。');
-          return;
-        }
-      }
-      saveSurgeryCalUrl(v);
-      setSurgeryCalUrl(v);
-      setSurgeryCalInput(v);
-      setShowSurgeryCalPanel(false);
-      alert(v ? '手術カレンダー連携URLをクラウド保存しました。どの端末からでも同じURLを使います。' : '手術カレンダー連携URLをクリアしました。');
-    },
-    style: {
-      padding: '7px 16px',
-      background: '#FEF2F2',
-      color: '#991B1B',
-      border: '1px solid #FCA5A5',
-      borderRadius: K.rmd,
-      cursor: 'pointer',
-      fontSize: 13,
-      fontWeight: 600,
-      whiteSpace: 'nowrap'
-    }
-  }, "クラウド保存"), surgeryCalUrl && React.createElement("button", {
-    onClick: async () => {
-      setSurgeryCalStatus('loading');
-      try {
-        var f = await fetchSurgeryFlagsFromUrl(surgeryCalUrl, y, m);
-        setSurgeryFlags(f || {});
-        setSurgeryCalStatus('ok');
-        setSurgeryCalUpdatedAt(new Date().toISOString());
-        alert('手術予定を読み込みました。');
-      } catch (e) {
-        setSurgeryCalStatus('error');
-        alert('読み込みに失敗しました。Apps Script URLと公開設定を確認してください。');
-      }
-    },
-    style: {
-      padding: '7px 12px',
-      background: K.bgS,
-      color: K.text,
-      border: K.bd2,
-      borderRadius: K.rmd,
-      cursor: 'pointer',
-      fontSize: 12,
-      whiteSpace: 'nowrap'
-    }
-  }, "今すぐ読込テスト")), React.createElement("div", {
-    style: {
-      fontSize: 11,
-      color: surgeryCalStatus === 'error' ? K.textD : K.textS,
-      marginTop: 6
-    }
-  }, "状態: ", surgeryCalStatus === 'loading' ? '読込中' : surgeryCalStatus === 'ok' ? '読込済み' : surgeryCalStatus === 'error' ? '読込失敗' : surgeryCalStatus === 'empty' ? '未設定' : '待機中', surgeryCalUpdatedAt ? '（' + fmtStamp(surgeryCalUpdatedAt) + '）' : '')), showOutpatientClosurePanel && APP_UNIT === 'doctor' && React.createElement("div", {
-    id: "fnv-closure-panel",
-    style: {
-      background: K.bg,
-      border: K.bd,
-      borderRadius: K.rlg,
-      padding: 16,
-      marginBottom: 14,
-      borderLeft: '4px solid #0F766E'
-    }
-  }, React.createElement("div", {
-    style: {
-      display: 'flex',
-      justifyContent: 'space-between',
-      alignItems: 'flex-start',
-      marginBottom: 10,
-      gap: 10
-    }
-  }, React.createElement("div", null, React.createElement("div", {
-    style: {
-      fontWeight: 500,
-      fontSize: 14,
-      marginBottom: 4
-    }
-  }, "🚪 医師休診・外来枠設定"), React.createElement("div", {
-    style: {
-      fontSize: 12,
-      color: K.textS,
-      lineHeight: 1.6
-    }
-  }, "医師の休診希望をもとに、クラークがドクター管理画面から登録する設定です。登録内容は同じクリニック内のドクター・ナース・クラークで共有され、各シフト表に反映されます。カレンダー上は「午前外来 ⑴○⑵ー」のように短く表示します。設定ボタンは「１診：○」「２診：ー」と表示します。祝日・休診日は初期状態では全診察室を「ー」として扱いますが、必要に応じてボタンを押すと「○」に変更できます。")), React.createElement("button", {
-    onClick: () => setShowOutpatientClosurePanel(false),
-    style: {
-      border: 'none',
-      background: 'none',
-      cursor: 'pointer',
-      fontSize: 18,
-      color: K.textS,
-      lineHeight: 1,
-      padding: 0,
-      marginLeft: 10
-    }
-  }, "×")), React.createElement("div", {
-    style: {
-      fontSize: 12,
-      color: '#0F766E',
-      background: '#ECFDF5',
-      border: '1px solid #A7F3D0',
-      borderRadius: K.rmd,
-      padding: '7px 10px',
-      marginBottom: 10
-    }
-  }, "この設定はクリニック内の共通設定です。どの職種の管理画面から変更しても、ドクター・ナース・クラークすべての画面に反映されます。"), React.createElement("div", {
-    style: {
-      overflow: 'auto',
-      maxHeight: 360,
-      border: K.bd,
-      borderRadius: K.rmd,
-      background: K.bgS
-    }
-  }, React.createElement("table", {
-    style: {
-      width: '100%',
-      borderCollapse: 'collapse',
-      fontSize: 12,
-      minWidth: 620
-    }
-  }, React.createElement("thead", null, React.createElement("tr", {
-    style: {
-      background: '#F8FAFC'
-    }
-  }, React.createElement("th", {
-    style: {
-      textAlign: 'left',
-      padding: '7px 8px',
-      borderBottom: K.bd
-    }
-  }, "日付"), React.createElement("th", {
-    style: {
-      textAlign: 'left',
-      padding: '7px 8px',
-      borderBottom: K.bd
-    }
-  }, "外来枠"), React.createElement("th", {
-    style: {
-      textAlign: 'left',
-      padding: '7px 8px',
-      borderBottom: K.bd
-    }
-  }, "表示"), React.createElement("th", {
-    style: {
-      textAlign: 'left',
-      padding: '7px 8px',
-      borderBottom: K.bd
-    }
-  }, "診察室"))), React.createElement("tbody", null, dates.flatMap(d => {
-    var dk = tdk(d),
-      dow = d.getDay();
-    var outSlots = (resolveDaySlots(dk, slots)[dow] || []).filter(isOutpatientSlot);
-    if (outSlots.length === 0) return [];
-    return outSlots.map(slot => {
-      var req = getReq(dk, slot.id);
-      var n = outpatientRoomCountForSlot(slot);
-      var closed = !!isClosedDay(dk);
-      var mark = outpatientMarkForSlot(outpatientClosures, dk, slot, req, closed);
-      return React.createElement("tr", {
-        key: dk + '_' + slot.id,
-        style: {
-          background: closed ? '#FEF2F2' : K.bg
-        }
-      }, React.createElement("td", {
-        style: {
-          padding: '7px 8px',
-          borderBottom: K.bd,
-          whiteSpace: 'nowrap',
-          color: closed ? '#991B1B' : K.text
-        }
-      }, d.getMonth() + 1, "/", d.getDate(), "（", DAY_JP[dow], "）", closed ? ' 休診日' : ''), React.createElement("td", {
-        style: {
-          padding: '7px 8px',
-          borderBottom: K.bd,
-          whiteSpace: 'nowrap',
-          fontWeight: 600
-        }
-      }, slot.label), React.createElement("td", {
-        style: {
-          padding: '7px 8px',
-          borderBottom: K.bd,
-          whiteSpace: 'nowrap',
-          color: '#166534',
-          fontWeight: 700
-        }
-      }, slot.label, "\u3000", mark), React.createElement("td", {
-        style: {
-          padding: '7px 8px',
-          borderBottom: K.bd
-        }
-      }, React.createElement("div", {
-        style: {
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 6
-        }
-      }, Array.from({
-        length: n
-      }, (_, i) => i + 1).map(idx => {
-        var roomClosed = outpatientRoomClosed(outpatientClosures, dk, slot.id, idx, closed);
-        return React.createElement("button", {
-          key: idx,
-          type: "button",
-          onClick: () => setOutpatientRoomState(dk, slot.id, idx, !roomClosed),
-          title: closed ? roomClosed ? '祝日・休診日ですが、クリックするとこの診察室だけ診察ありに変更できます。' : '祝日・休診日ですが、この診察室は診察ありです。クリックすると休診に戻せます。' : roomClosed ? 'クリックして診察ありに戻す' : 'クリックして休診にする',
-          style: {
-            padding: '4px 8px',
-            borderRadius: K.rmd,
-            border: '1px solid ' + (roomClosed ? '#FDBA74' : '#86EFAC'),
-            background: roomClosed ? '#FFF7ED' : '#F0FDF4',
-            color: roomClosed ? '#9A3412' : '#166534',
-            cursor: 'pointer',
-            fontSize: 12,
-            fontWeight: 700,
-            whiteSpace: 'nowrap',
-            opacity: 1
-          }
-        }, slot.roomNo ? slot.label : CLINIC_ROOM_LABELS[idx], "：", roomClosed ? 'ー' : '○');
-      }))));
-    });
-  })))), React.createElement("div", {
-    style: {
-      display: 'flex',
-      alignItems: 'center',
-      gap: 10,
-      marginTop: 10,
-      flexWrap: 'wrap'
-    }
-  }, React.createElement("button", {
-    onClick: saveOutpatientClosuresToCloud,
-    disabled: savingOutpatientClosures,
-    style: {
-      padding: '7px 16px',
-      background: '#0F766E',
-      color: '#fff',
-      border: 'none',
-      borderRadius: K.rmd,
-      cursor: savingOutpatientClosures ? 'wait' : 'pointer',
-      fontSize: 13,
-      fontWeight: 700
-    }
-  }, savingOutpatientClosures ? '保存中…' : '医師休診・外来枠設定をクラウド保存'), React.createElement("button", {
-    onClick: () => {
-      if (window.confirm(y + '年' + m + '月の医師休診・外来枠設定をすべて解除しますか？')) {
-        setOutpatientClosures(prev => {
-          var n = {
-            ...(prev || {})
-          };
-          dates.forEach(d => {
-            delete n[tdk(d)];
-          });
-          return n;
-        });
-        setOutpatientClosuresUpdatedAt(new Date().toISOString());
-      }
-    },
-    style: {
-      padding: '7px 12px',
-      background: K.bg,
-      color: K.textD,
-      border: K.bdD,
-      borderRadius: K.rmd,
-      cursor: 'pointer',
-      fontSize: 12,
-      fontWeight: 600
-    }
-  }, "今月分を解除"), React.createElement("span", {
-    style: {
-      fontSize: 11,
-      color: K.textS
-    }
-  }, "最終更新: ", outpatientClosuresUpdatedAt ? fmtStamp(outpatientClosuresUpdatedAt) : '未保存'))), showAdminPinSetting && React.createElement("div", {
-    style: {
-      background: K.bg,
-      border: K.bd,
-      borderRadius: K.rlg,
-      padding: 16,
-      marginBottom: 14,
-      borderLeft: '4px solid #185FA5'
-    }
-  }, React.createElement("div", {
-    style: {
-      display: 'flex',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: 10
-    }
-  }, React.createElement("div", {
-    style: {
-      fontWeight: 500,
-      fontSize: 14
-    }
-  }, "🔐 管理者PINの変更"), React.createElement("button", {
-    onClick: () => setShowAdminPinSetting(false),
-    style: {
-      border: 'none',
-      background: 'none',
-      cursor: 'pointer',
-      fontSize: 18,
-      color: K.textS,
-      lineHeight: 1,
-      padding: 0
-    }
-  }, "×")), React.createElement("div", {
-    style: {
-      display: 'flex',
-      gap: 8,
-      alignItems: 'center'
-    }
-  }, React.createElement("input", {
-    type: "password",
-    inputMode: "numeric",
-    maxLength: 4,
-    autoComplete: "new-password",
-    autoCorrect: "off",
-    autoCapitalize: "off",
-    spellCheck: false,
-    value: adminPinInput,
-    onChange: e => {
-      setAdminPinErr('');
-      setAdminPinInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 4));
-    },
-    placeholder: "新しい4桁PIN",
-    style: {
-      flex: 1,
-      padding: '7px 10px',
-      border: K.bd2,
-      borderRadius: K.rmd,
-      fontSize: 18,
-      textAlign: 'center',
-      letterSpacing: '0.4em',
-      fontWeight: 700
-    }
-  }), React.createElement("button", {
-    onClick: async () => {
-      if (adminPinInput.length === 4) {
-        var r = await saveAdminPinEverywhere(adminPinInput);
-        if (r.ok) {
-          setAdminPinInput('');
-          setShowAdminPinSetting(false);
-          alert('管理者PINを変更しました（クラウド保存済み）');
-        } else alert(r.error || '管理者PINの保存に失敗しました');
-      }
-    },
-    disabled: adminPinInput.length !== 4,
-    style: {
-      padding: '7px 14px',
-      border: 'none',
-      borderRadius: K.rmd,
-      background: adminPinInput.length === 4 ? K.textI : '#CBD5E1',
-      color: '#fff',
-      cursor: adminPinInput.length === 4 ? 'pointer' : 'not-allowed',
-      fontSize: 13,
-      fontWeight: 600,
-      whiteSpace: 'nowrap'
-    }
-  }, "保存")), React.createElement("div", {
-    style: {
-      fontSize: 11,
-      color: K.textS,
-      marginTop: 6
-    }
-  }, "現在のPIN: ", '●'.repeat(adminPin.length || 0), " （ホーム画面の管理者モード入室時に使います）")), checkBack && React.createElement("button", {
+  }, "＋名前"), "＝確定後に追加した人")), checkBack && React.createElement("button", {
     onClick: backToCheckList,
     title: "チェックリストの元の場所へ戻ります",
     style: {
@@ -23764,7 +22292,11 @@ ${bodyHtml}
       cursor: 'pointer',
       boxShadow: '0 4px 14px rgba(0,0,0,.28)'
     }
-  }, "← 勤務時間集計に戻る"), React.createElement("div", {
+  }, "← 勤務の偏りに戻る"), !showHoursPanel && React.createElement(WorkloadStrip, {
+    data: workload(),
+    m: m,
+    onOpen: () => goView('load')
+  }), React.createElement("div", {
     id: "__checkPanels"
   }, showAvailPanel && (() => {
     var rows = (staff || []).map(st0 => {
@@ -24017,25 +22549,16 @@ ${bodyHtml}
         maxWidth: 260
       }
     }, st.memo || '')))))));
-  })(), showHoursPanel && React.createElement(HoursPanel, {
-    staff: staff,
-    weeks: weeks,
-    dates: dates,
-    asgn: asgn,
-    manualExclusions: manualExclusions,
-    slots: slots,
-    onClose: () => setShowHoursPanel(false),
-    onAutoFill: autoFillHours,
-    onRecalc: () => setHoursRecalcAt(new Date().toISOString()),
-    recalcAt: hoursRecalcAt,
-    statusBadgeOf: staffStatusBadge,
-    onJumpWeek: jumpFromHours
-  }), showReportPanel && React.createElement(ReportPanel, {
-    reports: generateReport(),
+  })(), showHoursPanel && React.createElement(WorkloadPanel, {
+    data: workload(),
     y: y,
     m: m,
-    onClose: () => setShowReportPanel(false),
-    onExportPDF: exportReportPDF
+    onClose: () => setShowHoursPanel(false),
+    onJumpWeek: jumpFromHours
+  }), showStaffCheck && React.createElement(ShortagePanel, {
+    list: shortages(),
+    m: m,
+    onJump: dk => jumpFromCheck(dk, '__checkPanels')
   }), showStaffCheck && React.createElement(StaffCheckPanel, {
     staff: staff,
     dates: dates,
@@ -26578,123 +25101,301 @@ ${bodyHtml}
         whiteSpace: 'nowrap'
       }
     }, isAdd ? '＋追加' : '－削除'));
-  })))), tab === 'req' && React.createElement("div", {
+  })))), ['closure', 'pin'].includes(tab) && React.createElement("div", {
     style: {
-      padding: 16
+      padding: 16,
+      maxWidth: tab === 'pin' ? 560 : undefined
     }
-  }, React.createElement("div", {
+  }, tab === 'closure' && APP_UNIT === 'doctor' && React.createElement("div", {
+    id: "fnv-closure-panel",
     style: {
       background: K.bg,
       border: K.bd,
       borderRadius: K.rlg,
       padding: 16,
-      marginBottom: 20
+      marginBottom: 14,
+      borderLeft: '4px solid #0F766E'
+    }
+  }, React.createElement("div", {
+    style: {
+      display: 'flex',
+      justifyContent: 'space-between',
+      alignItems: 'flex-start',
+      marginBottom: 10,
+      gap: 10
+    }
+  }, React.createElement("div", null, React.createElement("div", {
+    style: {
+      fontWeight: 500,
+      fontSize: 14,
+      marginBottom: 4
+    }
+  }, "🚪 医師休診・外来枠設定"), React.createElement("div", {
+    style: {
+      fontSize: 12,
+      color: K.textS,
+      lineHeight: 1.6
+    }
+  }, "医師の休診希望をもとに、クラークがドクター管理画面から登録する設定です。登録内容は同じクリニック内のドクター・ナース・クラークで共有され、各シフト表に反映されます。カレンダー上は「午前外来 ⑴○⑵ー」のように短く表示します。設定ボタンは「１診：○」「２診：ー」と表示します。祝日・休診日は初期状態では全診察室を「ー」として扱いますが、必要に応じてボタンを押すと「○」に変更できます。"))), React.createElement("div", {
+    style: {
+      fontSize: 12,
+      color: '#0F766E',
+      background: '#ECFDF5',
+      border: '1px solid #A7F3D0',
+      borderRadius: K.rmd,
+      padding: '7px 10px',
+      marginBottom: 10
+    }
+  }, "この設定はクリニック内の共通設定です。どの職種の管理画面から変更しても、ドクター・ナース・クラークすべての画面に反映されます。"), React.createElement("div", {
+    style: {
+      overflow: 'auto',
+      maxHeight: 360,
+      border: K.bd,
+      borderRadius: K.rmd,
+      background: K.bgS
+    }
+  }, React.createElement("table", {
+    style: {
+      width: '100%',
+      borderCollapse: 'collapse',
+      fontSize: 12,
+      minWidth: 620
+    }
+  }, React.createElement("thead", null, React.createElement("tr", {
+    style: {
+      background: '#F8FAFC'
+    }
+  }, React.createElement("th", {
+    style: {
+      textAlign: 'left',
+      padding: '7px 8px',
+      borderBottom: K.bd
+    }
+  }, "日付"), React.createElement("th", {
+    style: {
+      textAlign: 'left',
+      padding: '7px 8px',
+      borderBottom: K.bd
+    }
+  }, "外来枠"), React.createElement("th", {
+    style: {
+      textAlign: 'left',
+      padding: '7px 8px',
+      borderBottom: K.bd
+    }
+  }, "表示"), React.createElement("th", {
+    style: {
+      textAlign: 'left',
+      padding: '7px 8px',
+      borderBottom: K.bd
+    }
+  }, "診察室"))), React.createElement("tbody", null, dates.flatMap(d => {
+    var dk = tdk(d),
+      dow = d.getDay();
+    var outSlots = (resolveDaySlots(dk, slots)[dow] || []).filter(isOutpatientSlot);
+    if (outSlots.length === 0) return [];
+    return outSlots.map(slot => {
+      var req = getReq(dk, slot.id);
+      var n = outpatientRoomCountForSlot(slot);
+      var closed = !!isClosedDay(dk);
+      var mark = outpatientMarkForSlot(outpatientClosures, dk, slot, req, closed);
+      return React.createElement("tr", {
+        key: dk + '_' + slot.id,
+        style: {
+          background: closed ? '#FEF2F2' : K.bg
+        }
+      }, React.createElement("td", {
+        style: {
+          padding: '7px 8px',
+          borderBottom: K.bd,
+          whiteSpace: 'nowrap',
+          color: closed ? '#991B1B' : K.text
+        }
+      }, d.getMonth() + 1, "/", d.getDate(), "（", DAY_JP[dow], "）", closed ? ' 休診日' : ''), React.createElement("td", {
+        style: {
+          padding: '7px 8px',
+          borderBottom: K.bd,
+          whiteSpace: 'nowrap',
+          fontWeight: 600
+        }
+      }, slot.label), React.createElement("td", {
+        style: {
+          padding: '7px 8px',
+          borderBottom: K.bd,
+          whiteSpace: 'nowrap',
+          color: '#166534',
+          fontWeight: 700
+        }
+      }, slot.label, "\u3000", mark), React.createElement("td", {
+        style: {
+          padding: '7px 8px',
+          borderBottom: K.bd
+        }
+      }, React.createElement("div", {
+        style: {
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 6
+        }
+      }, Array.from({
+        length: n
+      }, (_, i) => i + 1).map(idx => {
+        var roomClosed = outpatientRoomClosed(outpatientClosures, dk, slot.id, idx, closed);
+        return React.createElement("button", {
+          key: idx,
+          type: "button",
+          onClick: () => setOutpatientRoomState(dk, slot.id, idx, !roomClosed),
+          title: closed ? roomClosed ? '祝日・休診日ですが、クリックするとこの診察室だけ診察ありに変更できます。' : '祝日・休診日ですが、この診察室は診察ありです。クリックすると休診に戻せます。' : roomClosed ? 'クリックして診察ありに戻す' : 'クリックして休診にする',
+          style: {
+            padding: '4px 8px',
+            borderRadius: K.rmd,
+            border: '1px solid ' + (roomClosed ? '#FDBA74' : '#86EFAC'),
+            background: roomClosed ? '#FFF7ED' : '#F0FDF4',
+            color: roomClosed ? '#9A3412' : '#166534',
+            cursor: 'pointer',
+            fontSize: 12,
+            fontWeight: 700,
+            whiteSpace: 'nowrap',
+            opacity: 1
+          }
+        }, slot.roomNo ? slot.label : CLINIC_ROOM_LABELS[idx], "：", roomClosed ? 'ー' : '○');
+      }))));
+    });
+  })))), React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 10,
+      marginTop: 10,
+      flexWrap: 'wrap'
+    }
+  }, React.createElement("button", {
+    onClick: saveOutpatientClosuresToCloud,
+    disabled: savingOutpatientClosures,
+    style: {
+      padding: '7px 16px',
+      background: '#0F766E',
+      color: '#fff',
+      border: 'none',
+      borderRadius: K.rmd,
+      cursor: savingOutpatientClosures ? 'wait' : 'pointer',
+      fontSize: 13,
+      fontWeight: 700
+    }
+  }, savingOutpatientClosures ? '保存中…' : '医師休診・外来枠設定をクラウド保存'), React.createElement("button", {
+    onClick: () => {
+      if (window.confirm(y + '年' + m + '月の医師休診・外来枠設定をすべて解除しますか？')) {
+        setOutpatientClosures(prev => {
+          var n = {
+            ...(prev || {})
+          };
+          dates.forEach(d => {
+            delete n[tdk(d)];
+          });
+          return n;
+        });
+        setOutpatientClosuresUpdatedAt(new Date().toISOString());
+      }
+    },
+    style: {
+      padding: '7px 12px',
+      background: K.bg,
+      color: K.textD,
+      border: K.bdD,
+      borderRadius: K.rmd,
+      cursor: 'pointer',
+      fontSize: 12,
+      fontWeight: 600
+    }
+  }, "今月分を解除"), React.createElement("span", {
+    style: {
+      fontSize: 11,
+      color: K.textS
+    }
+  }, "最終更新: ", outpatientClosuresUpdatedAt ? fmtStamp(outpatientClosuresUpdatedAt) : '未保存'))), tab === 'pin' && React.createElement("div", {
+    style: {
+      background: K.bg,
+      border: K.bd,
+      borderRadius: K.rlg,
+      padding: 16,
+      marginBottom: 14,
+      borderLeft: '4px solid #185FA5'
+    }
+  }, React.createElement("div", {
+    style: {
+      display: 'flex',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 10
     }
   }, React.createElement("div", {
     style: {
       fontWeight: 500,
-      fontSize: 15,
-      marginBottom: 4
+      fontSize: 14
     }
-  }, "労働時間チェック（労基法第32条）"), React.createElement("p", {
+  }, "🔐 管理者PINの変更")), React.createElement("div", {
     style: {
-      fontSize: 12,
-      color: K.textS,
-      marginBottom: 12,
-      lineHeight: 1.6
+      display: 'flex',
+      gap: 8,
+      alignItems: 'center'
     }
-  }, "1日8時間・週40時間が法定上限です。", React.createElement("span", {
+  }, React.createElement("input", {
+    type: "password",
+    inputMode: "numeric",
+    maxLength: 4,
+    autoComplete: "new-password",
+    autoCorrect: "off",
+    autoCapitalize: "off",
+    spellCheck: false,
+    value: adminPinInput,
+    onChange: e => {
+      setAdminPinErr('');
+      setAdminPinInput(e.target.value.replace(/[^0-9]/g, '').slice(0, 4));
+    },
+    placeholder: "新しい4桁PIN",
     style: {
-      color: '#D85A30',
-      fontWeight: 500
+      flex: 1,
+      padding: '7px 10px',
+      border: K.bd2,
+      borderRadius: K.rmd,
+      fontSize: 18,
+      textAlign: 'center',
+      letterSpacing: '0.4em',
+      fontWeight: 700
     }
-  }, "オレンジ"), "は超過、", React.createElement("span", {
+  }), React.createElement("button", {
+    onClick: async () => {
+      if (adminPinInput.length === 4) {
+        var r = await saveAdminPinEverywhere(adminPinInput);
+        if (r.ok) {
+          setAdminPinInput('');
+          alert('管理者PINを変更しました（クラウド保存済み）');
+        } else alert(r.error || '管理者PINの保存に失敗しました');
+      }
+    },
+    disabled: adminPinInput.length !== 4,
     style: {
-      color: K.textW,
-      fontWeight: 500
+      padding: '7px 14px',
+      border: 'none',
+      borderRadius: K.rmd,
+      background: adminPinInput.length === 4 ? K.textI : '#CBD5E1',
+      color: '#fff',
+      cursor: adminPinInput.length === 4 ? 'pointer' : 'not-allowed',
+      fontSize: 13,
+      fontWeight: 600,
+      whiteSpace: 'nowrap'
     }
-  }, "黄色"), "は36h以上（要注意）を示します。"), React.createElement("div", {
+  }, "保存")), React.createElement("div", {
     style: {
-      overflowX: 'auto'
-    }
-  }, React.createElement("table", {
-    style: {
-      borderCollapse: 'collapse',
       fontSize: 11,
-      width: '100%',
-      minWidth: 500
+      color: K.textS,
+      marginTop: 6
     }
-  }, React.createElement("thead", null, React.createElement("tr", null, React.createElement("th", {
+  }, "現在のPIN: ", '●'.repeat(adminPin.length || 0), " （ホーム画面の管理者モード入室時に使います）"))), tab === 'req' && React.createElement("div", {
     style: {
-      padding: '5px 8px',
-      border: K.bd,
-      background: K.bgS,
-      textAlign: 'left',
-      fontWeight: 500
+      padding: 16
     }
-  }, "スタッフ"), weeks.map((wk, i) => React.createElement("th", {
-    key: i,
-    style: {
-      padding: '5px 8px',
-      border: K.bd,
-      background: K.bgS,
-      textAlign: 'center',
-      fontWeight: 500,
-      minWidth: 60
-    }
-  }, "第", i + 1, "週")), React.createElement("th", {
-    style: {
-      padding: '5px 8px',
-      border: K.bd,
-      background: K.bgS,
-      textAlign: 'center',
-      fontWeight: 500
-    }
-  }, "月計"))), React.createElement("tbody", null, staff.map(s => {
-    var whs = weeks.map(wk => weekHours(s.id, wk, asgn, manualExclusions, slots));
-    var total = whs.reduce((a, b) => a + b, 0);
-    return React.createElement("tr", {
-      key: s.id
-    }, React.createElement("td", {
-      style: {
-        padding: '4px 8px',
-        border: K.bd,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 5
-      }
-    }, React.createElement("span", {
-      style: {
-        width: 7,
-        height: 7,
-        borderRadius: '50%',
-        background: s.color,
-        flexShrink: 0
-      }
-    }), s.name), whs.map((wh, i) => {
-      var over = wh > WEEKLY_LIMIT,
-        warn = wh >= 36 && wh <= WEEKLY_LIMIT;
-      return React.createElement("td", {
-        key: i,
-        style: {
-          padding: '4px 8px',
-          border: K.bd,
-          textAlign: 'center',
-          background: over ? '#FFF7ED' : warn ? '#FFFBEB' : '',
-          color: over ? '#D85A30' : warn ? K.textW : K.text,
-          fontWeight: over || warn ? 500 : 400
-        }
-      }, wh > 0 ? wh.toFixed(1) + 'h' : '—', over ? ' ⚠' : '');
-    }), React.createElement("td", {
-      style: {
-        padding: '4px 8px',
-        border: K.bd,
-        textAlign: 'center',
-        fontWeight: 500,
-        color: K.textS
-      }
-    }, total > 0 ? total.toFixed(1) + 'h' : '—'));
-  }))))), React.createElement("div", {
+  }, React.createElement("div", {
     style: {
       background: K.bg,
       border: K.bd,
@@ -28701,7 +27402,8 @@ ${bodyHtml}
   })), tab === 'paid' && React.createElement("div", {
     style: {
       padding: 16
-    }
+    },
+    "data-req": reqSec
   }, React.createElement("div", {
     id: "request-display-panel",
     style: {
@@ -28816,17 +27518,7 @@ ${bodyHtml}
       fontSize: 12,
       color: '#64748B'
     }
-  }, "スタッフスマホ画面から届いた申請です。表示: ", requestFilterLabel(), " / 未処理 ", pendingTimecardCorrections().length, "件 / 履歴 ", Math.max(0, allTimecardCorrectionsForAdmin().length - pendingTimecardCorrections().length), "件"), React.createElement("button", {
-    onClick: () => setShowTimecardCorrectionPanel(false),
-    style: {
-      marginLeft: 'auto',
-      border: '1px solid #CBD5E1',
-      background: '#fff',
-      borderRadius: 8,
-      padding: '6px 10px',
-      cursor: 'pointer'
-    }
-  }, "閉じる")), allTimecardCorrectionsForAdmin().filter(c => correctionVisible(c)).length === 0 ? React.createElement("div", {
+  }, "スタッフスマホ画面から届いた申請です。表示: ", requestFilterLabel(), " / 未処理 ", pendingTimecardCorrections().length, "件 / 履歴 ", Math.max(0, allTimecardCorrectionsForAdmin().length - pendingTimecardCorrections().length), "件")), allTimecardCorrectionsForAdmin().filter(c => correctionVisible(c)).length === 0 ? React.createElement("div", {
     style: {
       fontSize: 13,
       color: '#64748B',
@@ -32079,7 +30771,7 @@ function ClerkRotationPanel({
       marginTop: 6,
       lineHeight: 1.6
     }
-  }, "・1週目の月曜日から数えて、月をまたいでも途切れずに", rot.weeks, "週ごとに繰り返します。対象は平日（月〜金）だけで、土曜はこれまでどおりです。", React.createElement("br", null), "・「適用（空きだけ）」「作り直す」では、手入力済みの時刻は残します。表を変えたあとに入れ直すときは「⚡ 入れ直す」を押してください（休み・有給の日は変えません）。", React.createElement("br", null), "・表の変更は他の設定と同じく自動保存されます。スタッフのスマホに反映するには「☁ 保存して公開」を押してください。")));
+  }, "・1週目の月曜日から数えて、月をまたいでも途切れずに", rot.weeks, "週ごとに繰り返します。対象は平日（月〜金）だけで、土曜はこれまでどおりです。", React.createElement("br", null), "・「適用（空きだけ）」「作り直す」では、手入力済みの時刻は残します。表を変えたあとに入れ直すときは「⚡ 入れ直す」を押してください（休み・有給の日は変えません）。", React.createElement("br", null), "・表の変更は他の設定と同じく自動保存されます。スタッフのスマホに反映するには「いま公開する」を押してください。")));
 }
 function BaseShiftTab({
   periodsInfo,
@@ -32240,7 +30932,7 @@ function BaseShiftTab({
     }
     var days = r && typeof r === 'object' ? r.days : r,
       times = r && typeof r === 'object' ? r.times : 0;
-    alert(`${days}日をベースシフトどおりに作り直しました。\n出退勤時刻の書き込み: ${times}件\nカレンダーをご確認のうえ、よろしければ「☁ 保存して公開」を押してください。`);
+    alert(`${days}日をベースシフトどおりに作り直しました。\n出退勤時刻の書き込み: ${times}件\nカレンダーをご確認のうえ、よろしければ「いま公開する」を押してください。`);
   }
   function handleClear() {
     if (window.confirm(`【${editFromTxt} 〜 ${editToTxt}】の期間の、パターン${activePattern}のベースシフトをすべてクリアしますか？`)) {
@@ -32513,7 +31205,7 @@ function BaseShiftTab({
       marginTop: 8,
       lineHeight: 1.6
     }
-  }, "※ 保存しても、作成済みのシフト表はそのままです。シフト表に入れるときは、下の「⚡ 適用」「♻ 作り直す」を押してください（表示中の", y, "年", m, "月だけに入ります）。スタッフのスマホに出すには「☁ 保存して公開」を押してください。")), React.createElement("div", {
+  }, "※ 保存しても、作成済みのシフト表はそのままです。シフト表に入れるときは、下の「⚡ 適用」「♻ 作り直す」を押してください（表示中の", y, "年", m, "月だけに入ります）。スタッフのスマホに出すには「いま公開する」を押してください。")), React.createElement("div", {
     style: {
       background: '#EFF6FF',
       border: '1px solid #BFDBFE',
@@ -32552,87 +31244,10 @@ function BaseShiftTab({
     style: {
       fontWeight: 600
     }
-  }, "🕒 出勤・退勤時刻"), "：各曜日カードのいちばん下で、その人の出勤・退勤時刻（例: 08:45〜17:45）も登録できます。 コマ（診療枠）の時間とは別扱いで、「⚡ ◯月に適用」や自動シフト作成の反映のときに、シフト表の名前の隣へ（出08:45）（帰17:45）として入ります。")), React.createElement(CurrentMonthPatternPreview, {
+  }, "🕒 出勤・退勤時刻"), "：各曜日カードのいちばん下で、その人の出勤・退勤時刻（例: 08:45〜17:45）も登録できます。 コマ（診療枠）の時間とは別扱いで、「⚡ ◯月に適用」のときに、シフト表の名前の隣へ（出08:45）（帰17:45）として入ります。")), React.createElement(CurrentMonthPatternPreview, {
     y: y,
     m: m
-  }), React.createElement("div", {
-    style: {
-      background: '#FEF3C7',
-      border: '1px solid #FCD34D',
-      borderRadius: K.rlg,
-      padding: 12,
-      marginBottom: 14
-    }
-  }, React.createElement("div", {
-    style: {
-      display: 'flex',
-      alignItems: 'center',
-      gap: 8,
-      marginBottom: 8
-    }
-  }, React.createElement("span", {
-    style: {
-      fontSize: 14
-    }
-  }, "📥"), React.createElement("span", {
-    style: {
-      fontWeight: 600,
-      fontSize: 13,
-      color: '#92400E'
-    }
-  }, "ベースシフトJSON取込/書出")), React.createElement("div", {
-    style: {
-      fontSize: 11,
-      color: '#92400E',
-      lineHeight: 1.6,
-      marginBottom: 8
-    }
-  }, "スタッフ名・曜日名・コマ名で書かれたわかりやすいJSON形式で、ベースシフトを一括登録/書出できます。"), React.createElement("div", {
-    style: {
-      display: 'flex',
-      gap: 8,
-      flexWrap: 'wrap'
-    }
-  }, React.createElement("label", {
-    style: {
-      padding: '6px 14px',
-      border: '1px solid #B45309',
-      borderRadius: K.rmd,
-      background: '#fff',
-      color: '#B45309',
-      cursor: 'pointer',
-      fontSize: 12,
-      fontWeight: 600,
-      display: 'inline-flex',
-      alignItems: 'center',
-      gap: 5
-    }
-  }, "📥 JSON取込", React.createElement("input", {
-    type: "file",
-    accept: ".json",
-    onChange: handleImportBaseShift,
-    style: {
-      display: 'none'
-    }
-  })), React.createElement("button", {
-    onClick: handleExportBaseShift,
-    style: {
-      padding: '6px 14px',
-      border: '1px solid #B45309',
-      borderRadius: K.rmd,
-      background: '#fff',
-      color: '#B45309',
-      cursor: 'pointer',
-      fontSize: 12,
-      fontWeight: 600
-    }
-  }, "📤 JSON書出"), React.createElement("span", {
-    style: {
-      fontSize: 11,
-      color: '#92400E',
-      alignSelf: 'center'
-    }
-  }, "※ 取込時は既存のベースシフトを上書きします"))), APP_UNIT === 'clerk' && React.createElement(ClerkRotationPanel, {
+  }), APP_UNIT === 'clerk' && React.createElement(ClerkRotationPanel, {
     staff: staff,
     baseShift: fullBaseShift || baseShift,
     setBaseShift: setBaseShift,
@@ -32931,7 +31546,7 @@ function BaseShiftTab({
           marginBottom: 6,
           lineHeight: 1.5
         }
-      }, "診療枠の時間とは別に、その人の実際の出勤・退勤時刻を登録できます（例: 08:45〜17:45）。 「⚡ ", m, "月に適用」や自動シフト作成の反映で、シフト表の名前の隣に（出08:45）（帰17:45）として入ります。空欄なら従来どおりコマの時間です。"), assigned.map(sid => {
+      }, "診療枠の時間とは別に、その人の実際の出勤・退勤時刻を登録できます（例: 08:45〜17:45）。 「⚡ ", m, "月に適用」で、シフト表の名前の隣に（出08:45）（帰17:45）として入ります。空欄なら従来どおりコマの時間です。"), assigned.map(sid => {
         var s = staff.find(x => x.id === sid);
         if (!s) return null;
         var rec = tmap[String(sid)] || {};
@@ -33570,9 +32185,14 @@ function StaffCheckPanel({
       end = Math.max.apply(null, rs.map(r => r.e));
     var lv = effEndMin(s, dow, da, dExcl);
     if (lv != null && lv < end) end = lv;
+    var rec = dayTimeRecordAny(dk, s.id) || {};
+    var recIn = hmToMin(rec.in),
+      recOut = hmToMin(rec.out2 || rec.out);
+    if (recIn != null) start = recIn;
+    if (recOut != null) end = recOut;
     var span = Math.max(0, end - start),
-      brk = legalBreak(span),
-      work = Math.max(0, span - brk);
+      work = Math.round(dayHours(dk, s.id, asgn, manualExclusions, slots) * 60),
+      brk = Math.max(0, span - work);
     var sorted = rs.map(r => ({
       s: r.s,
       e: Math.min(r.e, end)
@@ -33585,6 +32205,7 @@ function StaffCheckPanel({
         ce = Math.max(ce, sorted[i].e);
       }
     }
+    if (rec.in2 && rec.out) maxGap = Math.max(maxGap, hmToMin(rec.in2) - hmToMin(rec.out));
     var issues = [];
     if (!staffWorksDow(s, dow)) issues.push('勤務不可の曜日に配置');
     var cs = staffStartMin(s, dow),
@@ -33855,8 +32476,9 @@ function StaffCheckPanel({
     });
     var monthWork = days.reduce((a, x) => a + x.work, 0);
     var weekRows = weeks.map((wk, i) => {
-      var cd = clinicDays(wk);
-      var actH = weekWork[i] / 60;
+      var fw = fullWeek(wk, y, m, asgn).days;
+      var cd = clinicDays(fw);
+      var actH = weekHours(s.id, fw, asgn, manualExclusions, slots);
       var corrH = cd > 0 && cd < 6 ? actH * 6 / cd : actH;
       return {
         i,
@@ -34248,423 +32870,839 @@ function StaffCheckPanel({
     }
   }, x.issues.join('、') || '—'))))))))));
 }
-function HoursPanel({
-  staff,
-  weeks,
-  dates,
-  asgn,
-  manualExclusions,
-  slots,
-  onClose,
-  onAutoFill,
-  onRecalc,
-  recalcAt,
-  statusBadgeOf,
-  onJumpWeek
+var SCREENS = [{
+  id: 'today',
+  label: 'きょう',
+  tabs: ['today']
+}, {
+  id: 'shift',
+  label: 'シフト表',
+  tabs: ['shift', 'base']
+}, {
+  id: 'paid',
+  label: '申請・連絡',
+  tabs: ['paid']
+}, {
+  id: 'close',
+  label: '月末の締め',
+  tabs: ['close']
+}, {
+  id: 'staff',
+  label: '設定',
+  tabs: ['staff', 'req', 'ref', 'closure', 'pin', 'keep']
+}];
+function CountBadge({
+  n
 }) {
-  var weekLabels = weeks.map((wk, i) => {
-    var first = wk[0],
-      last = wk[wk.length - 1];
-    return `第${i + 1}週\n${first.getMonth() + 1}/${first.getDate()}〜${last.getMonth() + 1}/${last.getDate()}`;
-  });
-  var rows = staff.map(s => {
-    var wh = parseWeeklyHours(s.notes);
-    var whs = weeks.map(wk => weekHours(s.id, wk, asgn, manualExclusions, slots));
-    var total = monthHours(s.id, dates, asgn, manualExclusions, slots);
-    var slots_cnt = dates.reduce((sum, d) => {
-      var dk = tdk(d);
-      if (IS_CLOSED_DK(dk)) return sum;
-      var da = asgn[dk] || {},
-        dExcl = manualExclusions[dk] || {},
-        dow = d.getDay();
-      var tc = (TMPS_LOOKUP[dk] || {})[String(s.id)];
-      if (tc && ['off', 'paid'].includes(tc.type)) return sum;
-      return sum + Object.entries(da).reduce((s2, [slotId, ids]) => {
-        var sl = (slots[dow] || []).find(x => x.id === slotId);
-        if (!sl) return s2;
-        if (tc && (tc.type === 'paid_am' || tc.type === 'paid_pm')) {
-          var r = slotRangeMin(sl);
-          if (r && r.s != null && (tc.type === 'paid_am' && r.s < 720 || tc.type === 'paid_pm' && r.s >= 720)) return s2;
-        }
-        return s2 + (ids || []).filter(sid => sid === s.id && !(dExcl[slotId] || []).includes(sid)).length;
-      }, 0);
-    }, 0);
-    return {
-      s,
-      wh,
-      whs,
-      total,
-      slots_cnt
-    };
-  }).filter(({
-    s,
-    total,
-    slots_cnt
-  }) => {
-    var b = statusBadgeOf ? statusBadgeOf(s) : null;
-    var inactive = !!(b && b.kind === 'active' && ['退職', '産休', '育休', '休職'].includes(b.status));
-    return !inactive || total > 0 || slots_cnt > 0;
-  });
-  var thS = {
-    padding: '6px 10px',
-    border: '1px solid #CBD5E1',
-    background: '#1E293B',
-    color: '#fff',
-    fontSize: 11,
-    fontWeight: 600,
-    textAlign: 'center',
-    whiteSpace: 'pre-line',
-    lineHeight: 1.3
-  };
-  var tdS = (over, warn, under, isTotal) => ({
-    padding: '5px 10px',
-    border: '1px solid #E2E8F0',
-    fontSize: 12,
-    textAlign: 'center',
-    fontWeight: isTotal ? 700 : 400,
-    background: over ? '#FEF2F2' : under ? '#F5F3FF' : warn ? '#FFFBEB' : isTotal ? '#F8FAFC' : '#fff',
-    color: over ? '#991B1B' : under ? '#6D28D9' : warn ? '#92400E' : isTotal ? '#185FA5' : '#1E293B'
-  });
+  return n > 0 ? React.createElement("span", {
+    style: {
+      marginLeft: 6,
+      minWidth: 20,
+      padding: '1px 6px',
+      borderRadius: 10,
+      background: '#B91C1C',
+      color: '#fff',
+      fontSize: 12,
+      fontWeight: 700,
+      lineHeight: '18px',
+      textAlign: 'center',
+      display: 'inline-block'
+    }
+  }, n) : null;
+}
+function MainNav({
+  tab,
+  counts,
+  isCoord,
+  coordName,
+  onGo,
+  onHome,
+  onUnit
+}) {
   return React.createElement("div", {
     style: {
       background: '#fff',
-      border: '2px solid #0F766E',
-      borderRadius: 12,
-      marginBottom: 14,
-      overflow: 'hidden'
-    }
-  }, React.createElement("div", {
-    style: {
+      borderBottom: '1px solid #E2E8F0',
       display: 'flex',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      padding: '10px 16px',
-      background: '#F0FDFA',
-      borderBottom: '1px solid #99F6E4'
+      flexWrap: 'wrap',
+      padding: '0 12px'
     }
-  }, React.createElement("div", {
+  }, React.createElement("nav", {
+    style: {
+      display: 'flex',
+      overflowX: 'auto',
+      flex: '1 1 auto',
+      minWidth: 0
+    }
+  }, SCREENS.filter(s => !isCoord || s.id === 'shift' || s.id === 'paid').map(s => {
+    var on = s.tabs.includes(tab);
+    return React.createElement("button", {
+      key: s.id,
+      className: "mn-tab",
+      onClick: () => onGo(s.id),
+      "aria-current": on ? 'page' : undefined,
+      style: {
+        padding: '14px 18px 11px',
+        border: 'none',
+        borderBottom: '3px solid ' + (on ? '#185FA5' : 'transparent'),
+        background: 'none',
+        cursor: 'pointer',
+        fontSize: 17,
+        fontWeight: on ? 700 : 500,
+        color: on ? '#185FA5' : '#334155',
+        whiteSpace: 'nowrap'
+      }
+    }, s.label, s.id === 'paid' && React.createElement(CountBadge, {
+      n: counts.total
+    }));
+  })), React.createElement("div", {
     style: {
       display: 'flex',
       alignItems: 'center',
       gap: 10,
-      flexWrap: 'wrap'
+      padding: '6px 0'
     }
-  }, React.createElement("span", {
+  }, isCoord ? React.createElement("span", {
     style: {
-      fontWeight: 600,
-      fontSize: 14,
-      color: '#0F766E'
+      fontSize: 13,
+      fontWeight: 700,
+      color: '#92400E'
     }
-  }, "⏱ 勤務時間集計"), React.createElement("span", {
-    style: {
-      fontSize: 11,
-      color: '#0F766E',
-      opacity: .7
-    }
-  }, "法定上限: 1日8h・週40h"), React.createElement("div", {
+  }, "担当者", coordName ? '（' + coordName + '）' : '', "｜", APP_UNIT_LABEL) : APP_UNIT && React.createElement("div", {
+    role: "group",
+    "aria-label": "職種",
     style: {
       display: 'flex',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      overflow: 'hidden'
+    }
+  }, ['doctor', 'nurse', 'clerk'].map(u => React.createElement("button", {
+    key: u,
+    onClick: () => {
+      if (u !== APP_UNIT) onUnit(u);
+    },
+    "aria-pressed": u === APP_UNIT,
+    style: {
+      padding: '7px 12px',
+      border: 'none',
+      background: u === APP_UNIT ? '#185FA5' : '#fff',
+      color: u === APP_UNIT ? '#fff' : '#334155',
+      fontSize: 14,
+      fontWeight: u === APP_UNIT ? 700 : 500,
+      cursor: u === APP_UNIT ? 'default' : 'pointer',
+      whiteSpace: 'nowrap'
+    }
+  }, UNIT_LABELS[u]))), React.createElement("button", {
+    onClick: onHome,
+    style: {
+      padding: '7px 10px',
+      border: 'none',
+      background: 'none',
+      color: '#64748B',
+      fontSize: 14,
+      cursor: 'pointer',
+      whiteSpace: 'nowrap'
+    }
+  }, "終わる")));
+}
+function SubNav({
+  items,
+  onGo,
+  children
+}) {
+  return React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
       gap: 6,
-      fontSize: 11,
+      flexWrap: 'wrap',
+      padding: '8px 16px',
+      background: '#F8FAFC',
+      borderBottom: '1px solid #E2E8F0'
+    }
+  }, items.filter(x => !x.hide).map(x => React.createElement("button", {
+    key: x.id,
+    className: "sn-item",
+    onClick: () => onGo(x.id),
+    "aria-current": x.on ? 'true' : undefined,
+    style: {
+      padding: '7px 14px',
+      borderRadius: 8,
+      border: '1px solid ' + (x.on ? '#185FA5' : 'transparent'),
+      background: x.on ? '#fff' : 'transparent',
+      color: x.on ? '#185FA5' : '#334155',
+      fontSize: 14,
+      fontWeight: x.on ? 700 : 500,
+      cursor: 'pointer',
+      whiteSpace: 'nowrap'
+    }
+  }, x.label, React.createElement(CountBadge, {
+    n: x.n || 0
+  }))), children && React.createElement("div", {
+    style: {
+      marginLeft: 'auto',
+      display: 'flex',
+      gap: 6
+    }
+  }, children));
+}
+function DropMenu({
+  id,
+  label,
+  open,
+  setOpen,
+  children
+}) {
+  return React.createElement("div", {
+    style: {
+      position: 'relative'
+    }
+  }, React.createElement("button", {
+    onClick: () => setOpen(open === id ? null : id),
+    "aria-expanded": open === id,
+    style: {
+      padding: '7px 12px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      background: '#fff',
+      color: '#334155',
+      fontSize: 14,
+      cursor: 'pointer',
+      whiteSpace: 'nowrap'
+    }
+  }, label, " ▾"), open === id && React.createElement("div", {
+    style: {
+      position: 'absolute',
+      top: 40,
+      right: 0,
+      background: '#fff',
+      border: '1px solid #E2E8F0',
+      borderRadius: 12,
+      boxShadow: '0 8px 24px rgba(0,0,0,.12)',
+      zIndex: 999,
+      minWidth: 230,
+      padding: '6px 0'
+    }
+  }, children));
+}
+function todayRoster(all, unit, dk) {
+  var u = all && all[unit] || {},
+    dow = new Date(dk + 'T00:00').getDay();
+  var ver = (u.slotSchedule || []).filter(v => v && v.slots && String(v.effectiveFrom || '') <= dk).sort((a, b) => String(a.effectiveFrom || '') < String(b.effectiveFrom || '') ? 1 : -1)[0];
+  var slots = ((ver ? ver.slots : u.slots) || {})[dow] || [],
+    t = (u.tmps || {})[dk] || {},
+    ex = (u.manualExclusions || {})[dk] || {},
+    as = (u.asgn || {})[dk] || {};
+  var name = id => {
+    var s = (u.staff || []).find(x => String(x.id) === String(id));
+    return s && s.name;
+  };
+  return {
+    slots: slots.map(sl => {
+      var r = slotRangeMin(sl),
+        am = !!(r && r.s != null && r.s < 720);
+      return {
+        label: sl.label,
+        time: sl.time || '',
+        names: (as[sl.id] || []).filter(id => {
+          var k = t[String(id)] && t[String(id)].type;
+          return !(ex[sl.id] || []).includes(id) && k !== 'off' && k !== 'paid' && !(k === 'paid_am' && am) && !(k === 'paid_pm' && !am);
+        }).map(name).filter(Boolean)
+      };
+    }).filter(x => x.names.length),
+    off: Object.keys(t).filter(id => t[id] && ['off', 'paid', 'paid_am', 'paid_pm'].includes(t[id].type)).map(id => {
+      var n = name(id);
+      return n && n + ({
+        paid_am: '（午前）',
+        paid_pm: '（午後）'
+      }[t[id].type] || '');
+    }).filter(Boolean)
+  };
+}
+function TodayView({
+  counts,
+  onGo,
+  hasUnpublished
+}) {
+  var [st, setSt] = useState({
+    loading: true
+  });
+  var dk = tdk(new Date()),
+    d = new Date();
+  useEffect(() => {
+    var alive = true;
+    (async () => {
+      try {
+        var r = await sbFetch(SUPABASE_URL + '/rest/v1/shift_data?id=eq.' + encodeURIComponent(APP_CLINIC || 'main') + '&select=data', {
+          cache: 'no-store',
+          headers: {
+            'apikey': SUPABASE_KEY,
+            'Authorization': sbBearer()
+          }
+        });
+        if (!r.ok) throw new Error(String(r.status));
+        var j = await r.json();
+        if (alive) setSt({
+          all: j[0] && j[0].data || {}
+        });
+      } catch (e) {
+        if (alive) setSt({
+          error: true
+        });
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [dk]);
+  var closed = IS_CLOSED_DK(dk) || d.getDay() === 0;
+  var card = {
+    background: '#fff',
+    border: '1px solid #E2E8F0',
+    borderRadius: 12,
+    padding: 16
+  };
+  var todo = [['paid', '休み・有給', counts.paid], ['wish', '出勤できる日', counts.wish], ['timecard', '打刻の修正', counts.timecard], ['msg', 'メッセージ', counts.msg]].filter(x => x[2] > 0);
+  return React.createElement("div", {
+    style: {
+      padding: 16,
+      maxWidth: 1200
+    }
+  }, React.createElement("h2", {
+    style: {
+      fontSize: 22,
+      marginBottom: 14
+    }
+  }, d.getMonth() + 1, "月", d.getDate(), "日（", DAY_JP[d.getDay()], "）"), React.createElement("div", {
+    style: {
+      ...card,
+      marginBottom: 16
+    }
+  }, React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      fontSize: 16,
+      marginBottom: 8
+    }
+  }, "返事を待っている申請（", APP_UNIT_LABEL, "）"), todo.length === 0 ? React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#64748B'
+    }
+  }, "ありません。") : React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 8,
       flexWrap: 'wrap'
     }
-  }, React.createElement("span", {
+  }, todo.map(([id, l, n]) => React.createElement("button", {
+    key: id,
+    onClick: () => onGo(id),
     style: {
+      padding: '9px 14px',
+      border: '1px solid #FCA5A5',
+      borderRadius: 8,
       background: '#FEF2F2',
       color: '#991B1B',
-      border: '1px solid #FCA5A5',
-      borderRadius: 4,
-      padding: '1px 7px'
+      fontSize: 15,
+      fontWeight: 700,
+      cursor: 'pointer'
     }
-  }, "赤: 週40h超"), React.createElement("span", {
+  }, l, " ", n, "件"))), hasUnpublished && React.createElement("div", {
     style: {
-      background: '#FFFBEB',
-      color: '#92400E',
-      border: '1px solid #FCD34D',
-      borderRadius: 4,
-      padding: '1px 7px'
+      marginTop: 10,
+      fontSize: 14,
+      color: '#92400E'
     }
-  }, "黄: 週36h以上"), React.createElement("span", {
-    style: {
-      background: '#F5F3FF',
-      color: '#6D28D9',
-      border: '1px solid #C4B5FD',
-      borderRadius: 4,
-      padding: '1px 7px'
-    }
-  }, "紫: 最低時間未達")), onJumpWeek && React.createElement("span", {
-    style: {
-      fontSize: 11,
-      color: '#0F766E',
-      fontWeight: 600
-    }
-  }, "👆 色のついたセルをクリックすると、その週のカレンダーへ移動し、その人の名前が黄色く光ります")), React.createElement("button", {
-    onClick: onClose,
+  }, "公開していないシフトの変更があります。", React.createElement("button", {
+    onClick: () => onGo('shift'),
     style: {
       border: 'none',
       background: 'none',
+      color: '#185FA5',
+      textDecoration: 'underline',
       cursor: 'pointer',
-      fontSize: 20,
-      color: '#0F766E',
-      lineHeight: 1,
-      padding: 0
+      fontSize: 14
     }
-  }, "×")), (() => {
-    var needFill = rows.some(({
-      wh,
-      whs
-    }) => wh?.min > 0 && whs.some(h => h > 0 && h < wh.min));
-    return React.createElement("div", {
-      style: {
-        padding: '8px 16px',
-        background: needFill ? '#F5F3FF' : '#F8FAFC',
-        borderBottom: '1px solid ' + (needFill ? '#DDD6FE' : '#E2E8F0'),
-        display: 'flex',
-        alignItems: 'center',
-        gap: 12,
-        flexWrap: 'wrap'
-      }
-    }, React.createElement("button", {
-      onClick: () => {
-        onRecalc && onRecalc();
-      },
-      title: "いまのシフト表の配置で、勤務時間をその場で計算し直します",
-      style: {
-        padding: '6px 14px',
-        background: '#0F766E',
-        color: '#fff',
-        border: 'none',
-        borderRadius: 8,
-        cursor: 'pointer',
-        fontSize: 12,
-        fontWeight: 600,
-        whiteSpace: 'nowrap'
-      }
-    }, "🔄 勤務時間を再集計する"), React.createElement("span", {
-      style: {
-        fontSize: 11,
-        color: '#64748B',
-        whiteSpace: 'nowrap'
-      }
-    }, recalcAt ? '✅ 再集計しました（' + fmtHMS(recalcAt) + '）' : '押すと、いまの配置で計算し直します'), needFill && React.createElement(React.Fragment, null, React.createElement("span", {
-      style: {
-        fontSize: 12,
-        color: '#6D28D9',
-        flex: 1,
-        minWidth: 180
-      }
-    }, "⚠ 最低勤務時間に達していないスタッフがいます。必要人数が不足しているコマへの自動追加で補完できます。"), React.createElement("button", {
-      onClick: () => {
-        onAutoFill();
-      },
-      style: {
-        padding: '6px 14px',
-        background: '#6D28D9',
-        color: '#fff',
-        border: 'none',
-        borderRadius: 8,
-        cursor: 'pointer',
-        fontSize: 12,
-        fontWeight: 600,
-        whiteSpace: 'nowrap'
-      }
-    }, "⚡ 不足時間を自動補完")));
-  })(), React.createElement("div", {
+  }, "シフト表を開く"))), React.createElement("div", {
     style: {
-      overflowX: 'auto',
-      padding: 14
+      fontWeight: 700,
+      fontSize: 16,
+      marginBottom: 8
+    }
+  }, "きょうの担当（公開中のシフト）"), st.loading ? React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#64748B'
+    }
+  }, "読み込んでいます…") : st.error ? React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#991B1B'
+    }
+  }, "読み込めませんでした。通信を確かめて、画面を開き直してください。") : closed ? React.createElement("div", {
+    style: {
+      ...card,
+      fontSize: 15
+    }
+  }, "きょうは休診日です。") : React.createElement("div", {
+    style: {
+      display: 'grid',
+      gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))',
+      gap: 12
+    }
+  }, ['doctor', 'nurse', 'clerk'].map(u => {
+    var r = todayRoster(st.all, u, dk);
+    return React.createElement("div", {
+      key: u,
+      style: card
+    }, React.createElement("div", {
+      style: {
+        fontWeight: 700,
+        fontSize: 15,
+        marginBottom: 6
+      }
+    }, UNIT_LABELS[u]), r.slots.length === 0 && React.createElement("div", {
+      style: {
+        fontSize: 14,
+        color: '#64748B'
+      }
+    }, "シフトが入っていません。"), r.slots.map((x, i) => React.createElement("div", {
+      key: i,
+      style: {
+        padding: '8px 0',
+        borderTop: i ? '1px solid #F1F5F9' : 'none'
+      }
+    }, React.createElement("div", {
+      style: {
+        fontSize: 13,
+        color: '#64748B'
+      }
+    }, x.label, x.time ? '　' + x.time : ''), React.createElement("div", {
+      style: {
+        fontSize: 16,
+        lineHeight: 1.6
+      }
+    }, x.names.join('、')))), r.off.length > 0 && React.createElement("div", {
+      style: {
+        marginTop: 6,
+        paddingTop: 8,
+        borderTop: '1px solid #E2E8F0',
+        fontSize: 14,
+        color: '#64748B'
+      }
+    }, "休み：", r.off.join('、')));
+  })), React.createElement("div", {
+    style: {
+      marginTop: 14,
+      fontSize: 13,
+      color: '#64748B'
+    }
+  }, "出勤・退勤の打刻は、いぐち用のタイムカードを作ったあとに、ここに出ます。"));
+}
+var LOAD_RULE = {
+  week: WEEKLY_LIMIT,
+  weekNear: 36,
+  weekGap: 8,
+  monthRatio: 1.25,
+  countRatio: 1.5,
+  countGap: 2,
+  evening: 19 * 60
+};
+function fullWeek(w, y, m, asgn) {
+  var f = w[0],
+    mon = new Date(f.getFullYear(), f.getMonth(), f.getDate() - (f.getDay() + 6) % 7);
+  var days = [0, 1, 2, 3, 4, 5].map(i => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i));
+  var outside = days.filter(d => !(d.getFullYear() === y && d.getMonth() + 1 === m) && !IS_CLOSED_DK(tdk(d)));
+  return {
+    days,
+    partial: outside.length > 0 && !outside.some(d => Object.values(asgn[tdk(d)] || {}).some(ids => (ids || []).length))
+  };
+}
+function workloadStats({
+  staff,
+  y,
+  m,
+  weeks,
+  dates,
+  asgn,
+  excl,
+  slots,
+  tmps,
+  badgeOf
+}) {
+  var wks = weeks.map(w => {
+    var f = fullWeek(w, y, m, asgn);
+    return {
+      ...f,
+      full: !f.partial && f.days.filter(d => !IS_CLOSED_DK(tdk(d))).length >= 5
+    };
+  });
+  var endOf = (dk, id) => {
+    var dow = new Date(dk + 'T00:00').getDay();
+    var e = 0;
+    (resolveDaySlots(dk, slots)[dow] || []).forEach(sl => {
+      if (!(asgn[dk]?.[sl.id] || []).includes(id) || (excl[dk]?.[sl.id] || []).includes(id)) return;
+      var r = slotRangeMin(sl);
+      if (r && r.e > e) e = r.e;
+    });
+    var t = dayTimeRecordAny(dk, id),
+      out = t && hmToMin(t.out2 || t.out);
+    return out || e;
+  };
+  var leave = (d, id) => {
+    var t = (tmps[tdk(d)] || {})[String(id)];
+    return !!(t && ['off', 'paid', 'paid_am', 'paid_pm'].includes(t.type));
+  };
+  var rows = staff.map(s => {
+    var hours = wks.map(w => weekHours(s.id, w.days, asgn, excl, slots));
+    var days = 0,
+      eve = 0,
+      sat = 0;
+    dates.forEach(d => {
+      var dk = tdk(d);
+      if (dayHours(dk, s.id, asgn, excl, slots) <= 0) return;
+      days++;
+      if (d.getDay() === 6) sat++;
+      if (endOf(dk, s.id) >= LOAD_RULE.evening) eve++;
+    });
+    return {
+      s,
+      hours,
+      total: monthHours(s.id, dates, asgn, excl, slots),
+      days,
+      eve,
+      sat,
+      wh: parseWeeklyHours(s.notes),
+      emp: parseEmploymentType(s.notes) || s.cond && s.cond.emp || ''
+    };
+  }).filter(r => {
+    var b = badgeOf ? badgeOf(r.s) : null;
+    return r.total > 0 || !(b && b.kind === 'active' && ['退職', '産休', '育休', '休職'].includes(b.status));
+  });
+  var avg = (r, k) => {
+    var g = rows.filter(x => x.total > 0 && x.emp === r.emp);
+    return g.length >= 3 ? g.reduce((a, x) => a + x[k], 0) / g.length : null;
+  };
+  rows.forEach(r => {
+    var doc = APP_UNIT === 'doctor' || isDoctorStaff(r.s);
+    r.over = r.hours.map(h => !doc && h > LOAD_RULE.week + 0.01);
+    r.near = r.hours.map((h, i) => !doc && !r.over[i] && h >= LOAD_RULE.weekNear);
+    r.under = r.hours.map((h, i) => !!(r.wh && r.wh.min > 0 && wks[i].full && h > 0 && h < r.wh.min && !wks[i].days.some(d => leave(d, r.s.id))));
+    var cmp = r.hours.filter((h, i) => wks[i].full && !wks[i].days.some(d => leave(d, r.s.id)));
+    r.gap = r.total > 0 && cmp.length >= 2 ? Math.max(...cmp) - Math.min(...cmp) : null;
+    r.uneven = r.gap != null && r.gap >= LOAD_RULE.weekGap;
+    var a = avg(r, 'total'),
+      many = k => {
+        var v = avg(r, k);
+        return v != null && r[k] >= v * LOAD_RULE.countRatio && r[k] >= v + LOAD_RULE.countGap;
+      };
+    r.diff = a == null || !r.total ? null : r.total - a;
+    r.heavyH = a != null && r.total >= a * LOAD_RULE.monthRatio;
+    r.heavyE = many('eve');
+    r.heavyS = many('sat');
+  });
+  return {
+    wks,
+    rows,
+    over: rows.filter(r => r.over.some(Boolean)),
+    uneven: rows.filter(r => r.uneven),
+    heavy: rows.filter(r => r.heavyH || r.heavyE || r.heavyS)
+  };
+}
+function WorkloadStrip({
+  data,
+  m,
+  onOpen
+}) {
+  var item = (l, list) => React.createElement("span", {
+    style: {
+      fontSize: 14,
+      color: list.length ? '#9A3412' : '#475569',
+      fontWeight: list.length ? 700 : 400
+    }
+  }, l, " ", list.length, "人");
+  return React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 18,
+      flexWrap: 'wrap',
+      marginBottom: 12,
+      padding: '9px 14px',
+      background: '#fff',
+      border: '1px solid #E2E8F0',
+      borderRadius: 10
+    }
+  }, React.createElement("span", {
+    style: {
+      fontSize: 14,
+      fontWeight: 700
+    }
+  }, m, "月の勤務"), item('週40時間超え', data.over), item('週ごとの差が大きい', data.uneven), item('負担が多い', data.heavy), React.createElement("button", {
+    onClick: onOpen,
+    style: {
+      marginLeft: 'auto',
+      padding: '6px 14px',
+      border: '1px solid #185FA5',
+      borderRadius: 8,
+      background: '#fff',
+      color: '#185FA5',
+      fontSize: 14,
+      fontWeight: 700,
+      cursor: 'pointer'
+    }
+  }, "くわしく見る"));
+}
+function WorkloadPanel({
+  data,
+  y,
+  m,
+  onClose,
+  onJumpWeek
+}) {
+  var {
+      wks,
+      rows
+    } = data,
+    h = v => v.toFixed(1),
+    md = d => d.getMonth() + 1 + '/' + d.getDate();
+  var why = r => [r.heavyH && '月の時間', r.heavyE && '夜', r.heavyS && '土曜'].filter(Boolean).join('・');
+  var box = (t, d, list, f) => React.createElement("div", {
+    style: {
+      flex: '1 1 260px',
+      border: '1px solid ' + (list.length ? '#FDBA74' : '#E2E8F0'),
+      background: list.length ? '#FFF7ED' : '#fff',
+      borderRadius: 10,
+      padding: '12px 14px'
+    }
+  }, React.createElement("div", {
+    style: {
+      fontWeight: 700,
+      fontSize: 15
+    }
+  }, t), React.createElement("div", {
+    style: {
+      fontSize: 12,
+      color: '#64748B',
+      margin: '3px 0 8px',
+      lineHeight: 1.6
+    }
+  }, d), React.createElement("div", {
+    style: {
+      fontSize: 15,
+      lineHeight: 1.7,
+      color: list.length ? '#9A3412' : '#166534'
+    }
+  }, list.length ? list.map(r => r.s.name + '（' + f(r) + '）').join('、') : '該当する人はいません'));
+  var th = {
+    padding: '8px 10px',
+    borderBottom: '2px solid #CBD5E1',
+    fontSize: 12,
+    fontWeight: 700,
+    color: '#475569',
+    textAlign: 'right',
+    whiteSpace: 'nowrap'
+  };
+  var td = (bg, c) => ({
+    padding: '8px 10px',
+    borderBottom: '1px solid #E2E8F0',
+    fontSize: 14,
+    textAlign: 'right',
+    whiteSpace: 'nowrap',
+    background: bg || undefined,
+    color: c || undefined,
+    fontWeight: c ? 700 : 400,
+    fontVariantNumeric: 'tabular-nums'
+  });
+  var RED = ['#FEE2E2', '#991B1B'],
+    YEL = ['#FEF3C7', '#92400E'],
+    PUR = ['#EDE9FE', '#6D28D9'],
+    ORG = ['#FFEDD5', '#9A3412'];
+  return React.createElement("div", {
+    style: {
+      background: '#fff',
+      border: '1px solid #CBD5E1',
+      borderRadius: 12,
+      marginBottom: 16,
+      padding: 16
+    }
+  }, React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      marginBottom: 12
+    }
+  }, React.createElement("h2", {
+    style: {
+      fontSize: 18
+    }
+  }, "勤務の偏り（", y, "年", m, "月）"), React.createElement("button", {
+    onClick: onClose,
+    style: {
+      marginLeft: 'auto',
+      padding: '6px 12px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      background: '#fff',
+      cursor: 'pointer',
+      fontSize: 13
+    }
+  }, "閉じる")), React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 12,
+      flexWrap: 'wrap',
+      marginBottom: 16
+    }
+  }, box('週40時間を超える人', '月曜から土曜までの1週間で数えます。ドクターは対象にしていません。', data.over, r => '最大' + h(Math.max(...r.hours)) + '時間'), box('週ごとの差が大きい人', 'いちばん長い週と短い週の差が' + LOAD_RULE.weekGap + '時間以上。休み・有給のある週と、開院が5日に満たない週は除きます。', data.uneven, r => '差' + h(r.gap) + '時間'), box('負担が多い人', '同じ働き方の人の平均とくらべて、月の時間が1.25倍以上、または夜・土曜の回数が1.5倍以上（2回以上の差）。', data.heavy, why)), React.createElement("div", {
+    style: {
+      overflowX: 'auto'
     }
   }, React.createElement("table", {
     style: {
       borderCollapse: 'collapse',
-      width: '100%',
-      minWidth: 500
+      width: '100%'
     }
   }, React.createElement("thead", null, React.createElement("tr", null, React.createElement("th", {
     style: {
-      ...thS,
-      textAlign: 'left',
-      minWidth: 80
+      ...th,
+      textAlign: 'left'
     }
-  }, "スタッフ"), weekLabels.map((l, i) => React.createElement("th", {
+  }, "スタッフ"), wks.map((w, i) => React.createElement("th", {
     key: i,
+    style: th
+  }, md(w.days[0]), "〜", md(w.days[5]), w.partial && React.createElement("div", {
     style: {
-      ...thS,
-      minWidth: 80
+      fontWeight: 400
     }
-  }, l)), React.createElement("th", {
+  }, "途中まで"))), React.createElement("th", {
+    style: th
+  }, "週の差"), React.createElement("th", {
+    style: th
+  }, "月の合計"), React.createElement("th", {
+    style: th
+  }, "平均との差"), React.createElement("th", {
+    style: th
+  }, "日数"), React.createElement("th", {
+    style: th
+  }, "夜"), React.createElement("th", {
+    style: th
+  }, "土曜"))), React.createElement("tbody", null, rows.map(r => React.createElement("tr", {
+    key: r.s.id
+  }, React.createElement("td", {
     style: {
-      ...thS,
-      minWidth: 70,
-      background: '#0F766E'
+      ...td(),
+      textAlign: 'left',
+      fontWeight: 700
     }
-  }, "月間合計"), React.createElement("th", {
+  }, r.s.name, r.emp && React.createElement("span", {
     style: {
-      ...thS,
-      minWidth: 55,
-      background: '#0F766E'
-    }
-  }, "コマ数"))), React.createElement("tbody", null, rows.map(({
-    s,
-    wh,
-    whs,
-    total,
-    slots_cnt
-  }, ri) => {
-    var trBg = ri % 2 === 0 ? '#fff' : '#F8FAFC';
-    var minH = wh?.min || 0;
-    var emp = parseEmploymentType(s.notes);
-    var empBadge = emp === 'fulltime' ? React.createElement("span", {
-      style: {
-        fontSize: 8,
-        background: '#185FA5',
-        color: '#fff',
-        borderRadius: 3,
-        padding: '0 4px',
-        marginLeft: 4
-      }
-    }, "常勤") : emp === 'parttime' ? React.createElement("span", {
-      style: {
-        fontSize: 8,
-        background: '#64748B',
-        color: '#fff',
-        borderRadius: 3,
-        padding: '0 4px',
-        marginLeft: 4
-      }
-    }, "パート") : null;
-    var constraintLabel = wh && (wh.min > 0 || wh.max < 40) ? React.createElement("span", {
-      style: {
-        fontSize: 9,
-        color: '#6D28D9',
-        display: 'block',
-        marginTop: 1
-      }
-    }, wh.min > 0 ? `週${wh.min}h以上` : '', wh.min > 0 && wh.max < 40 ? '〜' : '', wh.max < 40 ? `${wh.max}h以内` : '') : null;
-    return React.createElement("tr", {
-      key: s.id,
-      style: {
-        background: trBg
-      }
-    }, React.createElement("td", {
-      style: {
-        padding: '6px 10px',
-        border: '1px solid #E2E8F0',
-        fontSize: 12,
-        fontWeight: 600
-      }
-    }, React.createElement("div", {
-      style: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 6
-      }
-    }, React.createElement("span", {
-      style: {
-        width: 9,
-        height: 9,
-        borderRadius: '50%',
-        background: s.color,
-        flexShrink: 0
-      }
-    }), React.createElement("span", null, s.name, empBadge, constraintLabel))), whs.map((wh2, i) => {
-      var isShortWeek = weeks[i].length < 3;
-      var over = !isDoctorStaff(s) && !isShortWeek && wh2 > WEEKLY_LIMIT;
-      var warn = !isShortWeek && wh2 >= 36 && !over;
-      var weekHasWork = weeks[i].some(d => {
-        var dk = tdk(d),
-          da = asgn[dk] || {},
-          dExcl = manualExclusions[dk] || {};
-        return Object.entries(da).some(([slotId, ids]) => (ids || []).some(sid => sid === s.id && !(dExcl[slotId] || []).includes(sid)));
-      });
-      var under = !isShortWeek && weekHasWork && minH > 0 && wh2 > 0 && wh2 < minH;
-      var jumpable = !!onJumpWeek && (over || warn || under);
-      var cellId = 'hrs-' + s.id + '-' + i;
-      var jumpTitle = over ? s.name + 'さんの第' + (i + 1) + '週は週40h超（' + wh2.toFixed(1) + 'h）。クリックでこの週のカレンダーを開きます' : under ? s.name + 'さんの第' + (i + 1) + '週は最低' + minH + 'hに届いていません（' + wh2.toFixed(1) + 'h）。クリックでこの週のカレンダーを開きます' : s.name + 'さんの第' + (i + 1) + '週は36h以上（' + wh2.toFixed(1) + 'h）。クリックでこの週のカレンダーを開きます';
-      return React.createElement("td", {
-        key: i,
-        id: cellId,
-        title: jumpable ? jumpTitle + '（' + s.name + 'さんの名前も黄色く光ります）' : undefined,
-        onClick: jumpable ? () => onJumpWeek(weeks[i].map(d => tdk(d)), cellId, s.id) : undefined,
-        style: {
-          ...tdS(over, warn, under, false),
-          cursor: jumpable ? 'pointer' : 'default'
-        }
-      }, wh2 > 0 ? React.createElement("span", {
-        style: jumpable ? {
-          textDecoration: 'underline',
-          textUnderlineOffset: 2
-        } : null
-      }, wh2.toFixed(1), "h", over && React.createElement("span", {
-        style: {
-          marginLeft: 2,
-          fontSize: 10
-        }
-      }, "⚠"), under && React.createElement("span", {
-        style: {
-          marginLeft: 2,
-          fontSize: 10
-        },
-        title: '最低' + minH + 'h必要'
-      }, "↑")) : '—');
-    }), React.createElement("td", {
-      style: tdS(false, false, false, true)
-    }, total > 0 ? total.toFixed(1) + 'h' : '—'), React.createElement("td", {
-      style: {
-        ...tdS(false, false, false, false),
-        color: '#64748B'
-      }
-    }, slots_cnt > 0 ? slots_cnt + 'コマ' : '—'));
-  })), React.createElement("tfoot", null, React.createElement("tr", null, React.createElement("td", {
-    style: {
-      padding: '6px 10px',
-      border: '1px solid #E2E8F0',
-      fontSize: 11,
-      fontWeight: 700,
-      color: '#64748B',
-      background: '#F1F5F9'
-    }
-  }, "合計"), weeks.map((_, i) => {
-    var tot = rows.reduce((sum, {
-      whs
-    }) => sum + whs[i], 0);
-    return React.createElement("td", {
-      key: i,
-      style: {
-        padding: '6px 10px',
-        border: '1px solid #E2E8F0',
-        fontSize: 11,
-        fontWeight: 700,
-        textAlign: 'center',
-        background: '#F1F5F9',
-        color: '#1E293B'
-      }
-    }, tot > 0 ? tot.toFixed(1) + 'h' : '—');
-  }), React.createElement("td", {
-    style: {
-      padding: '6px 10px',
-      border: '1px solid #E2E8F0',
-      fontSize: 11,
-      fontWeight: 700,
-      textAlign: 'center',
-      background: '#E0F2FE',
-      color: '#0F766E'
-    }
-  }, rows.reduce((sum, {
-    total
-  }) => sum + total, 0).toFixed(1), "h"), React.createElement("td", {
-    style: {
-      padding: '6px 10px',
-      border: '1px solid #E2E8F0',
-      fontSize: 11,
-      fontWeight: 700,
-      textAlign: 'center',
-      background: '#F1F5F9',
+      marginLeft: 6,
+      fontSize: 12,
+      fontWeight: 400,
       color: '#64748B'
     }
-  }, rows.reduce((sum, {
-    slots_cnt
-  }) => sum + slots_cnt, 0), "コマ"))))));
+  }, r.emp === 'fulltime' ? '常勤' : 'パート')), r.hours.map((v, i) => {
+    var c = r.over[i] ? RED : r.under[i] ? PUR : r.near[i] ? YEL : [],
+      id = 'hrs-' + r.s.id + '-' + i;
+    var dks = wks[i].days.filter(d => d.getMonth() + 1 === m).map(tdk);
+    return React.createElement("td", {
+      key: i,
+      id: id,
+      style: {
+        ...td(...c),
+        padding: 0
+      }
+    }, v > 0 ? React.createElement("button", {
+      onClick: () => onJumpWeek(dks, id, r.s.id),
+      title: r.s.name + 'さんのこの週を、カレンダーで開きます',
+      style: {
+        width: '100%',
+        padding: '8px 10px',
+        border: 'none',
+        background: 'none',
+        font: 'inherit',
+        color: 'inherit',
+        textAlign: 'right',
+        cursor: 'pointer'
+      }
+    }, h(v), r.over[i] ? ' 超過' : r.under[i] ? ' 不足' : '') : React.createElement("span", {
+      style: {
+        padding: '8px 10px',
+        color: '#94A3B8'
+      }
+    }, "—"));
+  }), React.createElement("td", {
+    style: td(...(r.uneven ? ORG : []))
+  }, r.gap == null ? '—' : h(r.gap)), React.createElement("td", {
+    style: td(...(r.heavyH ? ORG : []))
+  }, r.total > 0 ? h(r.total) : '—'), React.createElement("td", {
+    style: td()
+  }, r.diff == null ? '—' : (r.diff >= 0 ? '+' : '−') + h(Math.abs(r.diff))), React.createElement("td", {
+    style: td()
+  }, r.days || '—'), React.createElement("td", {
+    style: td(...(r.heavyE ? ORG : []))
+  }, r.eve || '—'), React.createElement("td", {
+    style: td(...(r.heavyS ? ORG : []))
+  }, r.sat || '—')))))), React.createElement("div", {
+    style: {
+      fontSize: 12,
+      color: '#64748B',
+      marginTop: 10,
+      lineHeight: 1.8
+    }
+  }, "単位は時間です（休憩を引いた実働）。赤＝週40時間超え、黄＝36時間以上、紫＝勤務条件の最低時間に不足、だいだい＝偏りの目安を超えたところ。夜＝19時以降まで勤務した日の数。", React.createElement("br", null), "時間を押すと、カレンダーのその週に移り、その人の名前が光ります。"));
+}
+function ShortagePanel({
+  list,
+  m,
+  onJump
+}) {
+  return React.createElement("div", {
+    style: {
+      background: '#fff',
+      border: '1px solid ' + (list.length ? '#FCA5A5' : '#CBD5E1'),
+      borderRadius: 12,
+      marginBottom: 12,
+      padding: 16
+    }
+  }, React.createElement("h2", {
+    style: {
+      fontSize: 18,
+      marginBottom: 8
+    }
+  }, "人数が足りない枠（", m, "月）"), list.length === 0 ? React.createElement("div", {
+    style: {
+      fontSize: 15,
+      color: '#166534'
+    }
+  }, "ありません。") : React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 8,
+      flexWrap: 'wrap',
+      maxHeight: 220,
+      overflowY: 'auto'
+    }
+  }, list.map((x, i) => {
+    var d = new Date(x.dk + 'T00:00');
+    return React.createElement("button", {
+      key: i,
+      onClick: () => onJump(x.dk),
+      style: {
+        padding: '7px 12px',
+        border: '1px solid #FCA5A5',
+        borderRadius: 8,
+        background: '#FEF2F2',
+        color: '#991B1B',
+        fontSize: 14,
+        cursor: 'pointer'
+      }
+    }, d.getMonth() + 1, "/", d.getDate(), "（", DAY_JP[d.getDay()], "）", x.label, "\u3000", x.n, "/", x.req, "人");
+  })));
 }
 function AutoPanel({
   result,

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<!-- APP_VERSION = 'i2' -->
+<!-- APP_VERSION = 'i3' -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -70,6 +70,11 @@
 body{font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;font-size:14px;background:#F1F5F9;color:#1E293B;min-height:100vh}
 input,textarea,button,select{font-family:inherit;font-size:inherit;outline:none}
 textarea{resize:vertical}
+[data-req="paid"] :is(#paidsec-wish,#paidsec-msg,#paidsec-timecard,#paidsec-delay),
+[data-req="wish"] :is(#paidsec-paid,#paidsec-msg,#paidsec-timecard,#paidsec-delay),
+[data-req="msg"] :is(#paidsec-paid,#paidsec-wish,#paidsec-timecard,#paidsec-delay),
+[data-req="timecard"] :is(#paidsec-paid,#paidsec-wish,#paidsec-msg){display:none}
+.mn-tab:focus-visible,.sn-item:focus-visible{outline:3px solid #93C5FD;outline-offset:-3px}
 </style>
 </head>
 <body>
@@ -77,9 +82,8 @@ textarea{resize:vertical}
 <div id="root"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
-<script src="config.js?v=i2"></script>
-<script src="navi.js?v=i2"></script>
-<script src="app.js?v=i2"></script>
+<script src="config.js?v=i3"></script>
+<script src="app.js?v=i3"></script>
 
 </body>
 </html>
