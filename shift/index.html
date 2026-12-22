@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<!-- APP_VERSION = 'i1' -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>シフト管理</title>
+<style>
+/* レスポンシブ：スマホ（<768px）は小さめフォント */
+:root {
+  --fs-cell: 18px;
+  --fs-date: 18px;
+  --fs-badge: 18px;
+  --fs-slot: 18px;
+  --fs-dow: 16px;
+  --fs-nav: 20px;
+  --fs-menu: 20px;
+}
+@media (max-width: 768px) {
+  :root {
+    --fs-cell: 10px;
+    --fs-date: 12px;
+    --fs-badge: 9px;
+    --fs-slot: 10px;
+    --fs-dow: 10px;
+    --fs-nav: 15px;
+    --fs-menu: 14px;
+  }
+  .pc-menu { display: none !important; }
+  .mobile-menu-btn { display: block !important; }
+}
+
+/* v112: PCではメニュードロップダウンをクリップしない。スマホだけ左側ヘッダーを横スクロールにする */
+.admin-header-inner{overflow:visible !important;}
+.admin-header-left-scroll{overflow:visible !important;-webkit-overflow-scrolling:auto;}
+@media (max-width: 768px) {
+  .admin-header-inner{overflow:hidden !important;}
+  .admin-header-left-scroll{overflow-x:auto !important;overflow-y:hidden !important;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+  .admin-header-left-scroll::-webkit-scrollbar{display:none;}
+}
+
+/* v113: PCではヘッダー左側を横スクロール部品にしない。
+   v110-112のスマホ対応でPCメニューが詰まる問題を防ぐ。v115で同期表示は非表示化。 */
+@media (min-width: 769px) {
+  .admin-header-inner { overflow: visible !important; }
+  .admin-header-left-scroll {
+    flex: 0 1 auto !important;
+    overflow: visible !important;
+    min-width: 0 !important;
+    scrollbar-width: auto !important;
+  }
+  .pc-menu {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    align-items: center !important;
+    gap: 10px !important;
+    margin-left: 10px !important;
+    white-space: nowrap !important;
+  }
+  .admin-sync-indicator { display: none !important; }
+}
+
+@keyframes aiGenPulse{0%,100%{opacity:1}50%{opacity:.6}}
+@keyframes aiSpin{to{transform:rotate(360deg)}}
+.ai-gen-spin{width:16px;height:16px;border:2.5px solid #BFDBFE;border-top-color:#1D4ED8;border-radius:50%;animation:aiSpin .8s linear infinite;flex-shrink:0;display:inline-block}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;font-size:14px;background:#F1F5F9;color:#1E293B;min-height:100vh}
+input,textarea,button,select{font-family:inherit;font-size:inherit;outline:none}
+textarea{resize:vertical}
+</style>
+</head>
+<body>
+<div class="clinic-band" style="text-align:center;font-weight:800;font-size:14px;color:#1F5F3F;background:#DFF0E3;padding:5px 8px">🏥 耳鼻咽喉科いぐちクリニック<span style="color:#B45309">　【改修中のコピー・本番ではありません】</span></div>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="config.js?v=i1"></script>
+<script src="navi.js?v=i1"></script>
+<script src="app.js?v=i1"></script>
+
+</body>
+</html>
