@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>3院まとめ｜HUKUBASE 管理</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#EEF5F0;color:#1f2328;font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;line-height:1.5}
+main{max-width:860px;margin:0 auto;padding:14px 12px 40px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:12px}h1{font-size:24px;margin:0;color:#1F5F3F}#at{color:#5b6470;font-size:14px;margin-left:auto}
+.card,#detail,#orphans,.tbl{background:#fff;border-radius:16px;padding:14px;margin-bottom:12px}
+.tbl{padding:4px 10px}table{width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{border-bottom:1px solid #e3e8e5;padding:10px 4px;text-align:center}tbody tr:last-child>*{border:0}
+thead th{font-size:16px;color:#1F5F3F}th:first-child{width:46%;text-align:left}tbody th{font-weight:400}
+.ic{margin-right:6px}.lb{font-weight:700}th small{display:block;color:#5b6470;font-size:12px}
+.num{min-width:52px;min-height:44px;font:inherit;font-size:20px;border:2px solid transparent;border-radius:12px;background:#f1f3f2;color:#5b6470;cursor:pointer}
+.num.has{background:#FFE9C7;color:#7A3E00;font-weight:800}.num[aria-pressed=true]{border-color:#1F5F3F}
+.na{color:#5b6470}.ng{color:#B3261E;font-weight:700;font-size:14px}.ok{color:#1F5F3F;font-weight:700;font-size:14px}
+.btn{display:inline-block;font:inherit;font-weight:700;border:0;border-radius:12px;padding:11px 18px;background:#1F5F3F;color:#fff;text-decoration:none;cursor:pointer}.btn:disabled{opacity:.6}
+#reload{padding:8px 14px}.sub{color:#5b6470;font-size:14px;margin:6px 0}.err,.warn{color:#B3261E;font-weight:700}h2{font-size:19px;margin:0 0 10px}
+ul{list-style:none;margin:12px 0 0;padding:0}li{border-top:1px solid #e3e8e5;padding:9px 0;overflow-wrap:anywhere}li time{color:#5b6470;margin-right:10px;font-size:14px}li span{display:block;color:#5b6470;font-size:14px;white-space:pre-wrap}
+.login label{display:block;font-weight:700;margin-top:8px}.login input{display:block;width:100%;font:inherit;font-size:18px;padding:10px;border:2px solid #cfd6dc;border-radius:10px}
+#demo{background:#FFF4D6;color:#7A4B00;border-radius:10px;padding:8px 12px;margin:0 0 12px;font-size:14px}#orphans p{margin:4px 0}
+@media(max-width:520px){th:first-child{width:43%}.lb{font-size:14px}.num{min-width:46px}h1{font-size:21px}}
+</style></head>
+<body><main>
+<header><h1>🏥 3院まとめ</h1><span id="at"></span><button id="reload" class="btn">更新</button></header>
+<p id="demo" hidden>見本です。名前も件数も架空のもので、本物のデータにはつながっていません。</p>
+<div id="notices"></div>
+<div class="tbl"><table id="grid"></table></div>
+<section id="detail" aria-live="polite" hidden></section>
+<section id="orphans" hidden></section>
+<p class="sub">この画面は見るだけです。数字を押すと中身が出て、その院のアプリを開けます。きょうの出勤予定・勤務の偏り・月末の締めは、シフトアプリとつないでから加えます。</p>
+</main>
+<script src="supabase.js"></script><script src="config.js"></script><script src="core.js"></script><script src="demo.js"></script><script src="app.js"></script>
+</body></html>
