@@ -1,4 +1,4 @@
-window.SHIFT_BUILD="i3";
+window.SHIFT_BUILD="i4";
 window.SHIFT_CONFIG={
  "orgId": "fukumimi",
  "orgName": "福耳会",
@@ -6,6 +6,7 @@ window.SHIFT_CONFIG={
  "orgFullNamePrint": "医療法人　福耳会",
  "timecardUrl": "",
  "legacyMigrationClinic": null,
+ "trial": true,
  "storagePrefix": "iguchi_shift_",
  "supabaseUrl": "https://vzejvlooclvelzvmdfyq.supabase.co",
  "supabaseAnonKey": "sb_publishable_A4y3WaV1bI7m1bLnn4tt-w_tqeuvtuo",

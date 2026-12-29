@@ -21900,23 +21900,7 @@ ${bodyHtml}
     counts: requestCounts(),
     onGo: goView,
     hasUnpublished: hasUnpublished
-  }), tab === 'close' && React.createElement("div", {
-    style: {
-      padding: 24,
-      maxWidth: 640
-    }
-  }, React.createElement("h2", {
-    style: {
-      fontSize: 20,
-      marginBottom: 8
-    }
-  }, "月末の締め"), React.createElement("p", {
-    style: {
-      fontSize: 15,
-      lineHeight: 1.8,
-      color: '#475569'
-    }
-  }, "この画面は、いぐち用のタイムカードを作ったあとに使えるようになります。打刻一覧、シフトとの違い、税理士に出すデータ、麻酔科の先生の支払いをここにまとめます。")), tab === 'keep' && React.createElement("div", {
+  }), tab === 'close' && React.createElement(MonthClose, null), tab === 'keep' && React.createElement("div", {
     style: {
       padding: 16,
       maxWidth: 760,
@@ -33086,6 +33070,843 @@ function DropMenu({
       padding: '6px 0'
     }
   }, children));
+}
+function tcUrl(q) {
+  return SUPABASE_URL + '/rest/v1/timecard_data' + q;
+}
+function tcHeaders(x) {
+  return {
+    'apikey': SUPABASE_KEY,
+    'Authorization': sbBearer(),
+    ...(x || {})
+  };
+}
+async function tcRead(q) {
+  var out = [];
+  for (var at = 0;; at += 1000) {
+    var r = await sbFetch(tcUrl(q + '&order=id&limit=1000&offset=' + at), {
+      cache: 'no-store',
+      headers: tcHeaders()
+    });
+    if (!r.ok) throw new Error('読み込めませんでした（' + r.status + '）');
+    var j = await r.json();
+    out.push(...j);
+    if (j.length < 1000) return out;
+  }
+}
+async function tcSave(rows) {
+  var at = new Date().toISOString();
+  var r = await sbFetch(tcUrl('?on_conflict=id'), {
+    method: 'POST',
+    headers: tcHeaders({
+      'Content-Type': 'application/json',
+      'Prefer': 'resolution=merge-duplicates,return=representation'
+    }),
+    body: JSON.stringify(rows.map(x => ({
+      ...x,
+      updated_at: at
+    })))
+  });
+  if (!r.ok) throw new Error('保存できませんでした（' + r.status + '）');
+  if ((await r.json()).length !== rows.length) throw new Error('保存できませんでした。ログインし直してください。');
+}
+function tcPeopleAndPlans(all, from, to) {
+  var people = [],
+    plans = {},
+    leaves = {},
+    used = {},
+    starts = {},
+    days = TC.eachDay(from, to),
+    hol = {};
+  days.forEach(d => {
+    var y = +d.slice(0, 4);
+    if (!hol[y]) hol[y] = getJapaneseHolidays(y) || {};
+  });
+  ['doctor', 'nurse', 'clerk'].forEach(unit => {
+    var u = all && all[unit] || {},
+      times = (unit === 'clerk' ? u.clerkTimes : u.dayTimes) || {};
+    var vers = (u.slotSchedule || []).filter(v => v && v.slots).sort((a, b) => String(a.effectiveFrom || '') < String(b.effectiveFrom || '') ? 1 : -1);
+    (u.staff || []).forEach(s => {
+      var key = unit + '_' + s.id,
+        doc = unit === 'doctor' || isDoctorStaff(s),
+        pl = (u.paidLeave || {})[s.id];
+      var emp = s.cond && s.cond.emp || parseEmploymentType(s.notes) || 'parttime',
+        hist = {};
+      (pl && pl.history || []).forEach(h => {
+        if (h && h.dk) hist[h.dk] = h.unit === 'full' ? 'paid' : 'paid_' + h.unit;
+      });
+      people.push({
+        key,
+        id: s.id,
+        unit: doc ? 'doctor' : unit,
+        sheet: unit,
+        code: String(s.code || ''),
+        name: s.fullName || s.name,
+        emp,
+        noJudge: doc || !!(s.cond && s.cond.noLateEarly),
+        granted: pl && pl.granted ? Number(pl.granted) : null
+      });
+      used[key] = Object.values(hist).reduce((t, k) => t + (k === 'paid' ? 1 : 0.5), 0);
+      plans[key] = {};
+      leaves[key] = {};
+      days.forEach(dk => {
+        var dow = new Date(dk + 'T00:00').getDay(),
+          t = ((u.tmps || {})[dk] || {})[String(s.id)],
+          type = t && ['off', 'paid', 'paid_am', 'paid_pm'].includes(t.type) && t.type || hist[dk];
+        if (type) leaves[key][dk] = type;
+        var mc = (u.manualClosedDays || {})[dk];
+        if (mc === true || mc !== false && hol[+dk.slice(0, 4)][dk]) return;
+        var list = ((vers.find(v => String(v.effectiveFrom || '') <= dk) || {}).slots || u.slots || {})[dow] || [],
+          da = (u.asgn || {})[dk] || {},
+          ex = (u.manualExclusions || {})[dk] || {};
+        var on = (sl, id) => (da[sl.id] || []).includes(id) && !(ex[sl.id] || []).includes(id);
+        var mine = list.filter(sl => on(sl, s.id) && !(type && halfLeaveCoversSlot(type, sl))).map(sl => ({
+          sl,
+          r: slotRangeMin(sl)
+        })).filter(x => x.r && x.r.s != null && x.r.e != null).sort((a, b) => a.r.s - b.r.s);
+        if (!mine.length) return;
+        var own = (times[dk] || {})[String(s.id)] || {},
+          inOwn = hmToMin(own.in),
+          outOwn = hmToMin(own.out2 || own.out);
+        var cs = own.noCond ? null : staffStartMin(s, dow),
+          ce = own.noCond ? null : staffEndMin(s, dow);
+        var end = Math.max(...mine.map(x => x.r.e));
+        if (ce != null) end = Math.min(end, ce);
+        var surg = mine.filter(x => x.sl.type === 'surg'),
+          other = h => h.some(x => (da[x.sl.id] || []).some(id => id !== s.id && on(x.sl, id)));
+        var am = surg.filter(x => x.r.s < 720),
+          pm = surg.filter(x => x.r.s >= 720);
+        if (!doc && !own.noCond && am.length && pm.length && !(other(am) && other(pm))) end = Math.min(end, 930);
+        plans[key][dk] = {
+          start: inOwn != null ? inOwn : cs,
+          own: inOwn != null,
+          slotStart: mine[0].r.s,
+          surg: mine[0].sl.type === 'surg',
+          end: outOwn != null ? outOwn : end
+        };
+        var st = TC.planStart(plans[key][dk], doc ? 'doctor' : unit);
+        (starts[dk] = starts[dk] || []).push([doc ? 'doctor' : unit, st]);
+      });
+    });
+  });
+  return {
+    people,
+    plans,
+    leaves,
+    used,
+    startsOn: (d, unit) => (starts[d] || []).filter(x => !unit || x[0] === unit).map(x => x[1])
+  };
+}
+var xlsxLoading = null;
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  xlsxLoading = xlsxLoading || new Promise((ok, ng) => {
+    var s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    s.crossOrigin = 'anonymous';
+    s.integrity = 'sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==';
+    s.onload = () => ok(window.XLSX);
+    s.onerror = () => {
+      xlsxLoading = null;
+      ng(new Error('Excelの部品を読み込めませんでした。通信を確かめて、もう一度押してください。'));
+    };
+    document.head.appendChild(s);
+  });
+  return xlsxLoading;
+}
+function PunchEdit({
+  person,
+  date,
+  rec,
+  plan,
+  onSave,
+  onClose
+}) {
+  var [v, setV] = useState({
+      in: '',
+      out: '',
+      in2: '',
+      out2: '',
+      mark: '',
+      ...(rec || {})
+    }),
+    [err, setErr] = useState(''),
+    [busy, setBusy] = useState(false);
+  var set = k => e => setV({
+      ...v,
+      [k]: e.target.value
+    }),
+    d = new Date(date + 'T00:00');
+  var save = async () => {
+    var [a, b, c, e] = ['in', 'out', 'in2', 'out2'].map(k => TC.toMin(v[k]));
+    if (b != null && a == null) return setErr('出勤の時刻も入れてください。');
+    if (a != null && b != null && b <= a || c != null && (b == null || c < b) || e != null && (c == null || e <= c)) return setErr('時刻の順番を確かめてください。');
+    setBusy(true);
+    setErr('');
+    try {
+      await onSave(v);
+    } catch (x) {
+      setErr(x.message || '保存できませんでした。');
+      setBusy(false);
+    }
+  };
+  var f = (k, l) => React.createElement("label", {
+    style: {
+      display: 'grid',
+      gap: 4,
+      fontSize: 13,
+      color: '#475569'
+    }
+  }, l, React.createElement("input", {
+    type: "time",
+    value: v[k] || '',
+    onChange: set(k),
+    style: {
+      fontSize: 18,
+      padding: '8px 10px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8
+    }
+  }));
+  return React.createElement("div", {
+    onClick: onClose,
+    style: {
+      position: 'fixed',
+      inset: 0,
+      background: 'rgba(15,23,42,.45)',
+      zIndex: 1000,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 16
+    }
+  }, React.createElement("div", {
+    role: "dialog",
+    "aria-label": "打刻を直す",
+    onClick: e => e.stopPropagation(),
+    style: {
+      background: '#fff',
+      borderRadius: 14,
+      padding: 22,
+      width: '100%',
+      maxWidth: 440
+    }
+  }, React.createElement("div", {
+    style: {
+      fontSize: 18,
+      fontWeight: 700
+    }
+  }, person.name, "\u3000", d.getMonth() + 1, "/", d.getDate(), "（", DAY_JP[d.getDay()], "）"), React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#64748B',
+      margin: '4px 0 14px'
+    }
+  }, plan ? 'シフトの予定 ' + TC.hm(TC.planStart(plan, person.unit)) + '〜' + TC.hm(plan.end) : 'シフトの予定はありません'), React.createElement("div", {
+    style: {
+      display: 'grid',
+      gridTemplateColumns: '1fr 1fr',
+      gap: 12
+    }
+  }, f('in', '出勤'), f('out', '退勤'), f('in2', '中抜けのあとの出勤'), f('out2', '中抜けのあとの退勤')), React.createElement("label", {
+    style: {
+      display: 'grid',
+      gap: 4,
+      fontSize: 13,
+      color: '#475569',
+      marginTop: 12
+    }
+  }, "この日の扱い", React.createElement("select", {
+    value: v.mark || '',
+    onChange: set('mark'),
+    style: {
+      fontSize: 15,
+      padding: '9px 10px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      background: '#fff'
+    }
+  }, React.createElement("option", {
+    value: ""
+  }, "ふつう"), Object.entries(TC.MARKS).map(([k, l]) => React.createElement("option", {
+    key: k,
+    value: k
+  }, l)))), err && React.createElement("div", {
+    role: "alert",
+    style: {
+      marginTop: 12,
+      color: '#991B1B',
+      fontSize: 14
+    }
+  }, err), React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 10,
+      justifyContent: 'flex-end',
+      marginTop: 18
+    }
+  }, React.createElement("button", {
+    onClick: onClose,
+    style: {
+      padding: '10px 18px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      background: '#fff',
+      fontSize: 15,
+      cursor: 'pointer'
+    }
+  }, "やめる"), React.createElement("button", {
+    onClick: save,
+    disabled: busy,
+    style: {
+      padding: '10px 22px',
+      border: 'none',
+      borderRadius: 8,
+      background: '#185FA5',
+      color: '#fff',
+      fontSize: 15,
+      fontWeight: 700,
+      cursor: 'pointer'
+    }
+  }, busy ? '保存中…' : '保存'))));
+}
+function MonthClose() {
+  var today = TC.ymd(new Date()),
+    day = +today.slice(8);
+  var [off, setOff] = useState(day > 10 && day <= 20 ? -1 : 0);
+  var per = TC.period(today, off),
+    [st, setSt] = useState({}),
+    [open, setOpen] = useState(null),
+    [edit, setEdit] = useState(null),
+    [note, setNote] = useState(''),
+    [busy, setBusy] = useState(false);
+  var nextDay = per.to.slice(0, 8) + '11';
+  var load = async () => {
+    var r = await sbFetch(SUPABASE_URL + '/rest/v1/shift_data?id=eq.' + encodeURIComponent(APP_CLINIC || 'main') + '&select=data', {
+      cache: 'no-store',
+      headers: tcHeaders()
+    });
+    if (!r.ok) throw new Error('シフトを読み込めませんでした（' + r.status + '）');
+    var sh = await r.json(),
+      rows = await tcRead('?select=id,data&id=gte.day_' + per.from + '&id=lt.day_' + nextDay),
+      set = await tcRead('?select=id,data&id=eq.tc_settings');
+    var recs = {};
+    rows.forEach(x => {
+      var m = /^day_(\d{4}-\d\d-\d\d)_(.+)$/.exec(x.id);
+      if (m) (recs[m[2]] = recs[m[2]] || {})[m[1]] = x.data || {};
+    });
+    return {
+      for: per.from,
+      all: sh[0] && sh[0].data || {},
+      recs,
+      skip: ((set[0] || {}).data || {}).skip || {}
+    };
+  };
+  var reload = () => load().then(setSt);
+  useEffect(() => {
+    var alive = true;
+    setOpen(null);
+    setNote('');
+    load().then(x => alive && setSt(x)).catch(e => alive && setSt({
+      for: per.from,
+      error: e.message || '読み込めませんでした。'
+    }));
+    return () => {
+      alive = false;
+    };
+  }, [per.from]);
+  var ready = st.for === per.from && !st.error;
+  var calc = useMemo(() => {
+    if (!ready) return null;
+    var base = tcPeopleAndPlans(st.all, per.from, per.to);
+    var rows = base.people.map(p => TC.sumPerson(p, {
+      from: per.from,
+      to: per.to,
+      today,
+      recs: st.recs[p.key],
+      plan: base.plans[p.key],
+      leave: base.leaves[p.key],
+      usedAll: base.used[p.key],
+      startsOn: base.startsOn
+    }));
+    return {
+      rows: rows.filter(r => !st.skip[r.person.key] && (TC.hasData(r) || r.fix.length)),
+      skipped: base.people.filter(p => st.skip[p.key])
+    };
+  }, [st, ready]);
+  var md = d => +d.slice(5, 7) + '/' + +d.slice(8),
+    wd = d => DAY_JP[new Date(d + 'T00:00').getDay()];
+  var run = async f => {
+    setBusy(true);
+    setNote('');
+    try {
+      await f();
+    } catch (e) {
+      setNote(e.message || 'できませんでした。');
+    }
+    setBusy(false);
+  };
+  var savePunch = async (row, person, v) => {
+    var id = TC.rowId(row.d, person.sheet, person.id),
+      data = {};
+    ['in', 'out', 'in2', 'out2', 'mark'].forEach(k => {
+      if (v[k]) data[k] = v[k];
+    });
+    var now = ((await tcRead('?select=id,data&id=eq.' + encodeURIComponent(id)))[0] || {}).data,
+      pick = x => JSON.stringify(['in', 'out', 'in2', 'out2', 'mark'].map(k => x && x[k] || ''));
+    if (pick(now) !== pick(row.rec)) {
+      await reload();
+      setEdit(null);
+      setNote('この日の打刻は、開いている間に変わりました。新しい内容を表示したので、もう一度直してください。');
+      return;
+    }
+    var {
+      log,
+      ...old
+    } = now || {};
+    await tcSave([{
+      id,
+      data: {
+        ...data,
+        log: [...(log || []), {
+          at: new Date().toISOString(),
+          before: old
+        }].slice(-20)
+      }
+    }]);
+    await reload();
+    setEdit(null);
+  };
+  var setSkip = (key, on) => run(async () => {
+    var skip = {
+      ...st.skip
+    };
+    if (on) skip[key] = true;else delete skip[key];
+    await tcSave([{
+      id: 'tc_settings',
+      data: {
+        skip
+      }
+    }]);
+    setOpen(null);
+    await reload();
+  });
+  var makeExcel = () => run(async () => {
+    var X = await loadXlsx(),
+      clinic = CLINIC_FULL_LABELS[APP_CLINIC] || '';
+    var ws = X.utils.aoa_to_sheet([TC.HEADER, ...calc.rows.map(r => TC.taxRow(r, clinic))]);
+    ws['!cols'] = TC.HEADER.map((h, i) => ({
+      wch: i === 0 ? 11 : i === 1 ? 12 : i === 2 ? 34 : 10
+    }));
+    var wb = X.utils.book_new();
+    X.utils.book_append_sheet(wb, ws, '勤務データ');
+    X.writeFile(wb, '勤務データ_打刻集計_' + per.from + '_' + per.to + '_' + clinic + '.xlsx');
+    setNote('Excelを保存しました（' + calc.rows.length + '人）。このパソコンの「ダウンロード」に入っています。');
+  });
+  var practice = () => run(async () => {
+    var base = tcPeopleAndPlans(st.all, per.from, per.to),
+      rows = [];
+    var n = 0;
+    base.people.forEach(p => Object.keys(base.plans[p.key]).filter(d => d < today).forEach(d => {
+      if ((st.recs[p.key] || {})[d]) return;
+      var pl = base.plans[p.key][d],
+        s = TC.planStart(pl, p.unit);
+      n++;
+      if (s == null || n % 67 === 0) return;
+      var data = {
+        in: fmtHMpad(s - 3 - n * 7 % 12 + (n % 23 === 0 ? 20 : 0))
+      };
+      if (n % 41) data.out = fmtHMpad(pl.end + n * 5 % 18);
+      rows.push({
+        id: TC.rowId(d, p.sheet, p.id),
+        data: {
+          ...data,
+          practice: true
+        }
+      });
+    }));
+    if (!rows.length) throw new Error('入れる日がありません。');
+    for (var i = 0; i < rows.length; i += 200) await tcSave(rows.slice(i, i + 200));
+    await reload();
+  });
+  var card = {
+      background: '#fff',
+      border: '1px solid #E2E8F0',
+      borderRadius: 12,
+      padding: 16,
+      marginBottom: 16
+    },
+    btn = {
+      padding: '9px 16px',
+      border: '1px solid #185FA5',
+      borderRadius: 8,
+      background: '#fff',
+      color: '#185FA5',
+      fontWeight: 700,
+      fontSize: 14,
+      cursor: 'pointer'
+    };
+  var th = {
+      padding: '9px 10px',
+      textAlign: 'right',
+      fontSize: 13,
+      color: '#475569',
+      borderBottom: '2px solid #CBD5E1',
+      whiteSpace: 'nowrap'
+    },
+    td = {
+      padding: '9px 10px',
+      textAlign: 'right',
+      fontSize: 15,
+      borderBottom: '1px solid #E2E8F0',
+      whiteSpace: 'nowrap'
+    },
+    L = {
+      textAlign: 'left'
+    };
+  var arrow = (l, n, dis) => React.createElement("button", {
+    "aria-label": l,
+    disabled: dis,
+    onClick: () => setOff(off + n),
+    style: {
+      ...btn,
+      color: dis ? '#CBD5E1' : '#1E293B',
+      borderColor: '#CBD5E1'
+    }
+  }, n < 0 ? '◀' : '▶');
+  var fix = calc ? calc.rows.flatMap(r => r.fix.map(x => ({
+      r,
+      x
+    }))).sort((a, b) => a.x.d < b.x.d ? -1 : 1) : [],
+    noCode = calc ? calc.rows.filter(r => !r.person.code) : [],
+    cur = calc && open && calc.rows.find(r => r.person.key === open),
+    any = ready && Object.keys(st.recs).length > 0;
+  var fixText = x => x.status === '打刻もれ' ? x.rec.in && !x.rec.out ? '退勤がありません' : x.rec.in2 && !x.rec.out2 ? '中抜けのあとの退勤がありません' : '出勤がありません' : x.status === '欠勤' ? '打刻がありません' : '時刻を確認してください';
+  return React.createElement("div", {
+    style: {
+      padding: 16,
+      maxWidth: 1200
+    }
+  }, React.createElement("div", {
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 10,
+      flexWrap: 'wrap',
+      marginBottom: 16
+    }
+  }, React.createElement("h2", {
+    style: {
+      fontSize: 22,
+      marginRight: 10
+    }
+  }, "月末の締め"), arrow('前の期間', -1), React.createElement("span", {
+    style: {
+      fontSize: 18,
+      fontWeight: 700
+    }
+  }, per.from.slice(0, 4), "年 ", md(per.from), "〜", md(per.to)), arrow('次の期間', 1, off >= 0), per.to >= today && React.createElement("span", {
+    style: {
+      fontSize: 14,
+      color: '#92400E'
+    }
+  }, "まだ途中です（きのうまでを確認できます）")), note && React.createElement("div", {
+    role: "status",
+    style: {
+      ...card,
+      background: '#EFF6FF',
+      borderColor: '#BFDBFE',
+      fontSize: 15
+    }
+  }, note), st.for === per.from && st.error ? React.createElement("div", {
+    style: {
+      ...card,
+      color: '#991B1B'
+    }
+  }, st.error) : !calc ? React.createElement("div", {
+    style: {
+      fontSize: 15,
+      color: '#64748B'
+    }
+  }, "読み込んでいます…") : React.createElement(React.Fragment, null, !any && React.createElement("div", {
+    style: card
+  }, React.createElement("div", {
+    style: {
+      fontSize: 16,
+      fontWeight: 700
+    }
+  }, "この期間の打刻は、まだありません"), ORG_CONFIG.trial && React.createElement(React.Fragment, null, React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#64748B',
+      margin: '6px 0 12px'
+    }
+  }, "打刻するiPadの画面は、これから作ります。いまは練習用の打刻を入れて、この画面とExcelを試せます。"), React.createElement("button", {
+    style: btn,
+    disabled: busy,
+    onClick: practice
+  }, busy ? '入れています…' : '練習用の打刻を入れる'))), any && React.createElement(React.Fragment, null, React.createElement("div", {
+    style: card
+  }, React.createElement("div", {
+    style: {
+      fontSize: 17,
+      fontWeight: 700,
+      marginBottom: 4
+    }
+  }, "1. 直すところ\u3000", fix.length ? fix.length + '件' : 'ありません'), fix.length > 0 && React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#64748B',
+      marginBottom: 10
+    }
+  }, "押すと、時刻を入れたり「この日の扱い」を選んだりできます。そのままにすると、打刻のない日は欠勤になり、片方だけの日は勤務時間に入りません。"), React.createElement("div", {
+    style: {
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: 8
+    }
+  }, fix.map(({
+    r,
+    x
+  }) => React.createElement("button", {
+    key: r.person.key + x.d,
+    onClick: () => setEdit({
+      person: r.person,
+      row: x
+    }),
+    style: {
+      padding: '8px 12px',
+      border: '1px solid #FCA5A5',
+      borderRadius: 8,
+      background: '#FEF2F2',
+      color: '#991B1B',
+      fontSize: 14,
+      cursor: 'pointer',
+      textAlign: 'left'
+    }
+  }, React.createElement("b", null, md(x.d), "（", wd(x.d), "）", r.person.name), "\u3000", fixText(x)))), noCode.length > 0 && React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#92400E',
+      marginTop: 10
+    }
+  }, "スタッフコード（職員番号）がない人が", noCode.length, "人います。Excelの1列目が空になります。「設定」の「スタッフ」で入れてください。")), React.createElement("div", {
+    style: {
+      ...card,
+      overflowX: 'auto'
+    }
+  }, React.createElement("div", {
+    style: {
+      fontSize: 17,
+      fontWeight: 700
+    }
+  }, "2. 合計を確かめる"), React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#64748B',
+      margin: '4px 0 8px'
+    }
+  }, "名前を押すと、1日ずつの打刻を見て直せます。"), React.createElement("table", {
+    style: {
+      borderCollapse: 'collapse',
+      width: '100%'
+    }
+  }, React.createElement("thead", null, React.createElement("tr", null, React.createElement("th", {
+    style: {
+      ...th,
+      ...L
+    }
+  }, "名前"), ['日数', '実労働', '休憩', '残業', '夜診察', '遅刻', '早退', '欠勤', '有休'].map(h => React.createElement("th", {
+    key: h,
+    style: th
+  }, h)))), React.createElement("tbody", null, calc.rows.map(r => {
+    var c = (n, m) => n ? n + '回' + (m ? ' ' + TC.dur(m) : '') : '—',
+      on = open === r.person.key;
+    return React.createElement(React.Fragment, {
+      key: r.person.key
+    }, React.createElement("tr", {
+      style: {
+        background: on ? '#EFF6FF' : ''
+      }
+    }, React.createElement("td", {
+      style: {
+        ...td,
+        ...L
+      }
+    }, React.createElement("button", {
+      onClick: () => setOpen(on ? null : r.person.key),
+      "aria-expanded": on,
+      style: {
+        border: 'none',
+        background: 'none',
+        color: '#185FA5',
+        fontSize: 15,
+        fontWeight: 700,
+        cursor: 'pointer',
+        padding: '4px 0'
+      }
+    }, r.person.name)), React.createElement("td", {
+      style: td
+    }, r.days || '—'), React.createElement("td", {
+      style: {
+        ...td,
+        fontWeight: 700
+      }
+    }, TC.dur(r.net) || '—'), React.createElement("td", {
+      style: td
+    }, TC.dur(r.brk) || '—'), React.createElement("td", {
+      style: td
+    }, TC.dur(r.ot) || '—'), React.createElement("td", {
+      style: td
+    }, TC.dur(r.night) || '—'), React.createElement("td", {
+      style: td
+    }, c(r.late, r.lateMin)), React.createElement("td", {
+      style: td
+    }, c(r.early, r.earlyMin)), React.createElement("td", {
+      style: {
+        ...td,
+        color: r.absent ? '#991B1B' : ''
+      }
+    }, c(r.absent)), React.createElement("td", {
+      style: td
+    }, r.used || '—')), on && cur && React.createElement("tr", null, React.createElement("td", {
+      colSpan: 10,
+      style: {
+        padding: 0,
+        background: '#F8FAFC',
+        borderBottom: '2px solid #93C5FD'
+      }
+    }, React.createElement("div", {
+      style: {
+        padding: '4px 8px 12px'
+      }
+    }, React.createElement("div", {
+      style: {
+        display: 'flex',
+        gap: 12,
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        marginBottom: 8
+      }
+    }, React.createElement("span", {
+      style: {
+        fontSize: 17,
+        fontWeight: 700
+      }
+    }, cur.person.name, "の打刻"), React.createElement("button", {
+      onClick: () => setSkip(cur.person.key, true),
+      disabled: busy,
+      style: {
+        ...btn,
+        marginLeft: 'auto',
+        fontSize: 13,
+        padding: '7px 12px'
+      }
+    }, "この人は打刻しない（集計から外す）"), React.createElement("button", {
+      onClick: () => setOpen(null),
+      style: {
+        ...btn,
+        fontSize: 13,
+        padding: '7px 12px'
+      }
+    }, "閉じる")), React.createElement("table", {
+      style: {
+        borderCollapse: 'collapse',
+        width: '100%'
+      }
+    }, React.createElement("thead", null, React.createElement("tr", null, ['日付', 'シフトの予定', '打刻', '実労働', '休憩', 'メモ', ''].map((h, i) => React.createElement("th", {
+      key: i,
+      style: {
+        ...th,
+        ...(i < 3 || i === 5 ? L : {})
+      }
+    }, h)))), React.createElement("tbody", null, cur.list.map(x => React.createElement("tr", {
+      key: x.d
+    }, React.createElement("td", {
+      style: {
+        ...td,
+        ...L
+      }
+    }, md(x.d), "（", wd(x.d), "）"), React.createElement("td", {
+      style: {
+        ...td,
+        ...L
+      }
+    }, x.plan ? TC.hm(x.planStart) + '〜' + TC.hm(x.plan.end) : '—'), React.createElement("td", {
+      style: {
+        ...td,
+        ...L
+      }
+    }, x.rec && (x.rec.in || x.rec.out) ? (x.rec.in || '？') + '〜' + (x.rec.out || '？') + (x.rec.in2 || x.rec.out2 ? '、' + (x.rec.in2 || '？') + '〜' + (x.rec.out2 || '？') : '') : '—'), React.createElement("td", {
+      style: td
+    }, x.w ? TC.dur(x.w.net) : '—'), React.createElement("td", {
+      style: td
+    }, x.w ? TC.dur(x.w.brk) || '—' : '—'), React.createElement("td", {
+      style: {
+        ...td,
+        ...L,
+        fontSize: 14
+      }
+    }, [x.status, x.late && '遅刻' + x.late + '分', x.early && '早退' + x.early + '分', x.rec && x.rec.mark && x.rec.mark !== 'bereave' && TC.MARKS[x.rec.mark], x.rec && x.rec.log && '直した記録あり'].filter(Boolean).join('、')), React.createElement("td", {
+      style: td
+    }, x.d <= today && React.createElement("button", {
+      onClick: () => setEdit({
+        person: cur.person,
+        row: x
+      }),
+      style: {
+        ...btn,
+        padding: '5px 12px',
+        fontSize: 13
+      }
+    }, "直す"))))))))));
+  })))), React.createElement("div", {
+    style: card
+  }, React.createElement("div", {
+    style: {
+      fontSize: 17,
+      fontWeight: 700
+    }
+  }, "3. 税理士事務所に出すExcelを作る"), React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#64748B',
+      margin: '4px 0 12px'
+    }
+  }, "駅前クリニックと同じ18列の形です。できたファイルを、いつものようにメールに付けて送ってください。", fix.length > 0 && '直すところが' + fix.length + '件残っています。'), React.createElement("button", {
+    onClick: makeExcel,
+    disabled: busy,
+    style: {
+      ...btn,
+      background: '#15803D',
+      borderColor: '#15803D',
+      color: '#fff',
+      fontSize: 16,
+      padding: '12px 24px'
+    }
+  }, busy ? '作っています…' : 'Excelを作る'))), calc.skipped.length > 0 && React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#475569'
+    }
+  }, "集計から外している人：", calc.skipped.map(p => React.createElement("button", {
+    key: p.key,
+    onClick: () => setSkip(p.key, false),
+    disabled: busy,
+    style: {
+      ...btn,
+      fontSize: 13,
+      padding: '5px 12px',
+      margin: '0 6px 6px 0'
+    }
+  }, p.name, "を戻す")))), edit && React.createElement(PunchEdit, {
+    person: edit.person,
+    date: edit.row.d,
+    rec: edit.row.rec,
+    plan: edit.row.plan,
+    onClose: () => setEdit(null),
+    onSave: v => savePunch(edit.row, edit.person, v)
+  }));
 }
 function todayRoster(all, unit, dk) {
   var u = all && all[unit] || {},
