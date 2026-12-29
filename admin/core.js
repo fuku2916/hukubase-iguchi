@@ -34,8 +34,8 @@
   ];
 
   // 1つのデータベースを読む。返すもの：{行の種類:[{clinic,title,sub,at}]}。clinic が null ＝ どの院か決められないもの
-  async function load(db,source){
-    const single=source.clinics.length===1?source.clinics[0]:null;
+  async function load(db,source,only){   // only＝分院長用（この院のものだけ）。理事長用では付けない
+    const single=source.whole?source.clinics[0]:null;   // whole＝データベース全体が1つの院のもの
     const byPerson=new Map();
     if(!single){
       const [boards,members]=await Promise.all([
@@ -46,7 +46,8 @@
     }
     // このデータベースが受け持つ院でなければ null（例：駅前のデータベースに残る、みずたにの分）
     const mine=c=>single||(source.clinics.includes(c)?c:null);
-    const person=id=>{ const s=byPerson.get(id); return mine(s&&s.size===1?[...s][0]:null); };
+    const person=id=>{ const s=byPerson.get(id); if(only&&s&&s.has(only)) return only;   // 2つの院に所属する人の分も、自分の院の画面には出す
+      return mine(s&&s.size===1?[...s][0]:null); };
     const q={
       leave:async()=>(await all(()=>db.from('leave_requests').select('id, profile_id, staff_name, type, date, status, created_at').in('status',['sent','wish_sent','importing','error']).order('created_at').order('id')))
         .map(r=>({clinic:person(r.profile_id),title:(r.staff_name||'名前なし')+'　'+(LEAVE[r.type]||r.type),sub:'希望日 '+r.date+(r.status==='error'?'（取り込みエラー）':''),at:r.created_at})),
@@ -55,7 +56,7 @@
       inquiry:async()=>(await all(()=>db.from('inquiries').select('id, sender_id, body, created_at, sender:profiles!inquiries_sender_id_fkey(display_name)').is('done_at',null).order('created_at').order('id')))
         .map(r=>({clinic:person(r.sender_id),title:(r.sender&&r.sender.display_name)||'名前なし',sub:r.body,at:r.created_at})),
       ai:async()=>(await all(()=>db.from('ai_questions').select('id, user_id, clinic, question, status, rating, comment_id, created_at').eq('admin_status','open').order('created_at').order('id')))
-        .filter(care).map(r=>({clinic:r.clinic?mine(clinicOf(r.clinic)):person(r.user_id),title:r.question,sub:r.rating===-1?'「役に立たなかった」':r.status==='answered'?'投稿ページの質問（回答済み・未確認）':r.status==='error'?'エラー':'答えが見つからず',at:r.created_at})),
+        .filter(care).map(r=>({clinic:r.clinic&&(clinicOf(r.clinic)||!only)?mine(clinicOf(r.clinic)):person(r.user_id),title:r.question,sub:r.rating===-1?'「役に立たなかった」':r.status==='answered'?'投稿ページの質問（回答済み・未確認）':r.status==='error'?'エラー':'答えが見つからず',at:r.created_at})),
       manual:async()=>(await all(()=>db.from('manual_comments').select('id, body, author_name, post_title, manual_facility, created_at').eq('resolved',false).order('created_at').order('id')))
         .map(r=>({clinic:mine(clinicOf(r.manual_facility)),title:r.body,sub:(r.post_title||'')+'　'+(r.author_name||''),at:r.created_at})),
       revise:async()=>(await all(()=>db.from('manual_revisions').select('id, title, created_at, post:posts(title, manual_facility)').eq('status','proposed').order('created_at').order('id')))
@@ -65,6 +66,7 @@
     const out={rows:{},errors:{},aiSeen:null};
     await Promise.all(Object.entries(q).map(async([k,f])=>{ try{ out.rows[k]=await f(); }catch(e){ out.errors[k]=String(e.message||e); } }));
     try{ const {data,error}=await db.from('ai_status').select('last_seen').eq('id',1).maybeSingle(); if(error) throw new Error(error.message); out.aiSeen=data&&data.last_seen; }catch(e){ out.errors.aiSeen=String(e.message||e); }
+    if(only) for(const k in out.rows) out.rows[k]=out.rows[k].filter(x=>x.clinic===only);   // ほかの院の分は画面に渡さない
     return out;
   }
   root.ADMIN_CORE={ROWS,clinicOf,readOnlyFetch,load};
