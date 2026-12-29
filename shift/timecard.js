@@ -9,6 +9,12 @@
     bereave: '忌引き',
     noabs: '欠勤に数えない（手術なし・交代など）'
   };
+  const CLINIC_CHANGE = '出勤時間がクリニックの都合で変更されたため';
+  const lateOk = rec => !!rec && (rec.mark === 'train' || String((rec.inReason || {}).label || '').includes(CLINIC_CHANGE));
+  const reasonText = rec => [['inReason', '出勤'], ['outReason', '退勤']].map(([k, w]) => {
+    const r = rec && rec[k];
+    return r && r.label ? w + 'の理由：' + r.label + (r.text ? '（' + r.text + '）' : '') : '';
+  }).filter(Boolean);
   const HEADER = ['スタッフコード', '姓 名', '所属グループ名', '実働日数', '欠勤回数', '遅刻回数', '早退回数', '実労働時間', '休憩時間', '遅刻時間', '早退時間', '実シフト外労働時間', '実残業時間', '実深夜時間', '有休日数', '月末有休残', '有休時間', '夜診察勤務'];
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -154,7 +160,7 @@
         r.night += row.night;
         if (p && !person.noJudge) {
           const late = row.planStart == null ? 0 : w.firstIn - row.planStart;
-          if (late > TOL && mark !== 'train') {
+          if (late > TOL && !lateOk(rec)) {
             row.late = late;
             r.late++;
             r.lateMin += late;
@@ -209,6 +215,8 @@
     TOL,
     NIGHT_FROM,
     MARKS,
+    lateOk,
+    reasonText,
     HEADER,
     ymd,
     toMin,

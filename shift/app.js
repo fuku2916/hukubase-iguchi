@@ -33360,7 +33360,14 @@ function PunchEdit({
   }, "ふつう"), Object.entries(TC.MARKS).map(([k, l]) => React.createElement("option", {
     key: k,
     value: k
-  }, l)))), err && React.createElement("div", {
+  }, l)))), TC.reasonText(rec).map((t, n) => React.createElement("div", {
+    key: n,
+    style: {
+      fontSize: 14,
+      color: '#475569',
+      marginTop: 10
+    }
+  }, t)), err && React.createElement("div", {
     role: "alert",
     style: {
       marginTop: 12,
@@ -33494,6 +33501,9 @@ function MonthClose() {
       log,
       ...old
     } = now || {};
+    ['inReason', 'outReason'].forEach(k => {
+      if (old[k]) data[k] = old[k];
+    });
     await tcSave([{
       id,
       data: {
@@ -33873,7 +33883,7 @@ function MonthClose() {
         ...L,
         fontSize: 14
       }
-    }, [x.status, x.late && '遅刻' + x.late + '分', x.early && '早退' + x.early + '分', x.rec && x.rec.mark && x.rec.mark !== 'bereave' && TC.MARKS[x.rec.mark], x.rec && x.rec.log && '直した記録あり'].filter(Boolean).join('、')), React.createElement("td", {
+    }, [x.status, x.late && '遅刻' + x.late + '分', x.early && '早退' + x.early + '分', x.rec && x.rec.mark && x.rec.mark !== 'bereave' && TC.MARKS[x.rec.mark], ...TC.reasonText(x.rec), x.rec && x.rec.log && '直した記録あり'].filter(Boolean).join('、')), React.createElement("td", {
       style: td
     }, x.d <= today && React.createElement("button", {
       onClick: () => setEdit({
@@ -34257,7 +34267,7 @@ function TodayPunches({
         pl,
         s,
         st,
-        late: !p.noJudge && i != null && s != null && i - s > 5 ? i - s : 0
+        late: !p.noJudge && !TC.lateOk(r) && i != null && s != null && i - s > 5 ? i - s : 0
       };
     });
   var color = {
@@ -34321,7 +34331,14 @@ function TodayPunches({
       ...td,
       color: color[st] || '#475569'
     }
-  }, st, late ? '（遅刻' + late + '分）' : '')))))));
+  }, st, late ? '（遅刻' + late + '分）' : '', TC.reasonText(r).map((t, n) => React.createElement("div", {
+    key: n,
+    style: {
+      fontSize: 13,
+      color: '#475569',
+      whiteSpace: 'normal'
+    }
+  }, t)))))))));
 }
 function TodayView({
   counts,
