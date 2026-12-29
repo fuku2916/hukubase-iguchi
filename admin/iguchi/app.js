@@ -133,7 +133,7 @@
     $('#at').textContent=at?at.getHours()+':'+String(at.getMinutes()).padStart(2,'0')+' 時点':'読んでいます…';
   }
 
-  document.title=title+'｜HUKUBASE 管理'; $('#title').textContent=title; $('#trial').hidden=!trial; $('#grid').classList.toggle('one',clinics.length===1);
+  document.title=only?title:title+'｜HUKUBASE 管理'; document.body.classList.toggle('clinic',!!only); $('#title').textContent=title; $('#trial').hidden=!trial; $('#grid').classList.toggle('one',clinics.length===1);
   $('#foot').textContent=only?'数字は見るだけです。数字を押すと中身が出て、答える・直す画面を開けます。':'この画面は見るだけです。数字を押すと中身が出て、その院のアプリを開けます。きょうの出勤予定・勤務の偏り・月末の締めは、シフトアプリとつないでから加えます。';
   if(menu){ const m=$('#menu'); m.hidden=false; m.append(el('h2',null,'仕事の画面を開く')); const g=el('div','menu');
     menu.forEach(x=>{ const a=el('a'); a.href=x.url; const s=el('span'); s.append(el('b',null,x.label),el('small',null,x.hint)); a.append(el('span','ic',x.icon),s); g.append(a); }); m.append(g); }

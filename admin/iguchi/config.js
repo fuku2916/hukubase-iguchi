@@ -20,11 +20,12 @@ window.ADMIN_CONFIG={
 // 分院長用の設定：いぐち（古田先生）。build.mjs が config.js の後ろに足す。別の院は、このファイルを写して院の名前を変える
 (()=>{
   const C=window.ADMIN_CONFIG, key='iguchi', root='https://fuku2916.github.io/hukubase-iguchi/', board=root+'board/#/';
+  const name=C.clinics.find(c=>c.key===key).name;   // 題名は「○○クリニック管理画面」（どの院も同じ付け方）
   const src=C.sources.find(s=>s.clinics.includes(key));
   window.ADMIN_CONFIG={
-    only:key, title:'いぐち 管理', trial:true,
+    only:key, title:name+'クリニック管理画面', trial:true,
     clinics:C.clinics.filter(c=>c.key===key),
-    sources:[{...src,name:'いぐち',clinics:[key]}],
+    sources:[{...src,name,clinics:[key]}],
     menu:[
       {icon:'✨',label:'質問ノート',hint:'スタッフがAIに聞いたこと。答えを書く',url:board+'ainote'},
       {icon:'✉️',label:'メッセージ',hint:'スタッフからの連絡を読む・送る',url:board+'msg'},
