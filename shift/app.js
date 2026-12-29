@@ -33134,6 +33134,7 @@ function tcPeopleAndPlans(all, from, to) {
   var people = [],
     plans = {},
     leaves = {},
+    leaveMin = {},
     taken = {},
     status = {},
     starts = {},
@@ -33191,6 +33192,7 @@ function tcPeopleAndPlans(all, from, to) {
       if (!first) {
         plans[key] = {};
         leaves[key] = {};
+        leaveMin[key] = {};
       }
       days.forEach(dk => {
         var dow = new Date(dk + 'T00:00').getDay(),
@@ -33215,6 +33217,18 @@ function tcPeopleAndPlans(all, from, to) {
           ownIn = hmToMin(own.in),
           isSurg = sl => sl.type === 'surg' || String(sl.label || '').includes('手術');
         var first = whole.length ? ownIn != null ? ownIn : Math.min(...whole.map(x => x.o - (isSurg(x.sl) ? 30 : 15))) : null;
+        if (/^paid/.test(type || '') && leaveMin[key][dk] == null) {
+          var w = list.filter(sl => (da[sl.id] || []).includes(s.id) && (type === 'paid' || halfLeaveCoversSlot(type, sl))).map(sl => ({
+            r: slotRangeMin(sl),
+            surg: isSurg(sl)
+          })).filter(x => x.r && x.r.s != null && x.r.e != null).map(x => ({
+            s: x.r.s,
+            e: x.r.e,
+            surg: x.surg
+          }));
+          var _t2 = TC.leaveTime(w, type === 'paid' && ownIn != null && outOwn != null ? [ownIn, outOwn] : null, doc);
+          if (_t2 != null) leaveMin[key][dk] = _t2;
+        }
         if (first != null) (starts[dk] = starts[dk] || []).push([doc ? 'doctor' : unit, first]);
         var mc = {
           ...(all && all.shared || {}).manualClosedDays,
@@ -33263,6 +33277,7 @@ function tcPeopleAndPlans(all, from, to) {
     people,
     plans,
     leaves,
+    leaveMin,
     taken,
     inactive,
     startsOn: (d, unit) => (starts[d] || []).filter(x => !unit || x[0] === unit).map(x => x[1])
@@ -33290,6 +33305,8 @@ function PunchEdit({
   date,
   rec,
   plan,
+  off,
+  offMin,
   onSave,
   onClose
 }) {
@@ -33299,6 +33316,7 @@ function PunchEdit({
       in2: '',
       out2: '',
       mark: '',
+      leave: '',
       ...(rec || {})
     }),
     [err, setErr] = useState(''),
@@ -33312,6 +33330,7 @@ function PunchEdit({
     var [a, b, c, e] = ['in', 'out', 'in2', 'out2'].map(k => TC.toMin(v[k]));
     if (b != null && a == null) return setErr('出勤の時刻も入れてください。');
     if (a != null && b != null && b <= a || c != null && (b == null || c < b) || e != null && (c == null || e <= c)) return setErr('時刻の順番を確かめてください。');
+    if (v.leave && !/^\d{1,2}:[0-5]\d$/.test(v.leave)) return setErr('有休の時間は、8:00 のように入れてください。');
     setBusy(true);
     setErr('');
     try {
@@ -33402,7 +33421,27 @@ function PunchEdit({
   }, "ふつう"), Object.entries(TC.MARKS).map(([k, l]) => React.createElement("option", {
     key: k,
     value: k
-  }, l)))), TC.reasonText(rec).map((t, n) => React.createElement("div", {
+  }, l)))), off && React.createElement("label", {
+    style: {
+      display: 'grid',
+      gap: 4,
+      fontSize: 13,
+      color: '#475569',
+      marginTop: 12
+    }
+  }, "有休の時間（空のままなら、シフトから計算します", offMin != null ? '：' + TC.hm(offMin) : '', "）", React.createElement("input", {
+    value: v.leave || '',
+    onChange: set('leave'),
+    inputMode: "numeric",
+    placeholder: "例 8:00",
+    style: {
+      fontSize: 18,
+      padding: '8px 10px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      width: 120
+    }
+  })), TC.reasonText(rec).map((t, n) => React.createElement("div", {
     key: n,
     style: {
       fontSize: 14,
@@ -33504,6 +33543,7 @@ function MonthClose() {
       recs: st.recs[p.key],
       plan: base.plans[p.key],
       leave: base.leaves[p.key],
+      leaveMin: base.leaveMin[p.key],
       taken: base.taken[p.key],
       inactive: base.inactive(p.code),
       startsOn: base.startsOn
@@ -33528,11 +33568,11 @@ function MonthClose() {
   var savePunch = async (row, person, v) => {
     var id = TC.rowId(row.d, person.sheet, person.id),
       data = {};
-    ['in', 'out', 'in2', 'out2', 'mark'].forEach(k => {
+    ['in', 'out', 'in2', 'out2', 'mark', 'leave'].forEach(k => {
       if (v[k]) data[k] = v[k];
     });
     var now = ((await tcRead('?select=id,data&id=eq.' + encodeURIComponent(id)))[0] || {}).data,
-      pick = x => JSON.stringify(['in', 'out', 'in2', 'out2', 'mark'].map(k => x && x[k] || ''));
+      pick = x => JSON.stringify(['in', 'out', 'in2', 'out2', 'mark', 'leave'].map(k => x && x[k] || ''));
     if (pick(now) !== pick(row.rec)) {
       await reload();
       setEdit(null);
@@ -33659,7 +33699,7 @@ function MonthClose() {
     idle = calc ? calc.rows.filter(r => !shown.includes(r)) : [],
     cur = calc && open && calc.rows.find(r => r.person.key === open),
     any = ready && Object.keys(st.recs).length > 0;
-  var fixText = x => x.status === '打刻もれ' ? x.rec.in && !x.rec.out ? '退勤がありません' : x.rec.in2 && !x.rec.out2 ? '中抜けのあとの退勤がありません' : '出勤がありません' : x.status === '欠勤' ? '打刻がありません' : '時刻を確認してください';
+  var fixText = x => x.noTime ? '有休の時間を入れてください' : x.status === '打刻もれ' ? x.rec.in && !x.rec.out ? '退勤がありません' : x.rec.in2 && !x.rec.out2 ? '中抜けのあとの退勤がありません' : '出勤がありません' : x.status === '欠勤' ? '打刻がありません' : '時刻を確認してください';
   return React.createElement("div", {
     style: {
       padding: 16,
@@ -33847,7 +33887,7 @@ function MonthClose() {
       }
     }, c(r.absent)), React.createElement("td", {
       style: td
-    }, r.used || '—')), on && cur && React.createElement("tr", null, React.createElement("td", {
+    }, r.used ? r.used + '日' + (r.usedMin ? ' ' + TC.dur(r.usedMin) : '') : '—')), on && cur && React.createElement("tr", null, React.createElement("td", {
       colSpan: 10,
       style: {
         padding: 0,
@@ -33925,7 +33965,7 @@ function MonthClose() {
         ...L,
         fontSize: 14
       }
-    }, [x.status, x.late && '遅刻' + x.late + '分', x.early && '早退' + x.early + '分', x.rec && x.rec.mark && x.rec.mark !== 'bereave' && TC.MARKS[x.rec.mark], ...TC.reasonText(x.rec), x.rec && x.rec.log && '直した記録あり'].filter(Boolean).join('、')), React.createElement("td", {
+    }, [x.status, x.off && x.offMin != null && '有休' + TC.hm(x.offMin), x.late && '遅刻' + x.late + '分', x.early && '早退' + x.early + '分', x.rec && x.rec.mark && x.rec.mark !== 'bereave' && TC.MARKS[x.rec.mark], ...TC.reasonText(x.rec), x.rec && x.rec.log && '直した記録あり'].filter(Boolean).join('、')), React.createElement("td", {
       style: td
     }, x.d <= today && React.createElement("button", {
       onClick: () => setEdit({
@@ -33944,7 +33984,24 @@ function MonthClose() {
       color: '#475569',
       marginTop: 10
     }
-  }, "この期間に勤務がない人（Excelには空の行で入ります）：", idle.map(r => r.person.name).join('、'))), React.createElement("div", {
+  }, "この期間に勤務がない人（Excelには空の行で入ります）：", idle.map(r => React.createElement("button", {
+    key: r.person.key,
+    disabled: busy,
+    onClick: () => setSkip(r.person.key, true),
+    title: "Excelに載せない",
+    style: {
+      ...btn,
+      fontSize: 13,
+      padding: '4px 10px',
+      margin: '4px 6px 0 0'
+    }
+  }, r.person.name)), React.createElement("div", {
+    style: {
+      fontSize: 13,
+      color: '#64748B',
+      marginTop: 6
+    }
+  }, "名前を押すと、Excelに載せない人になります。あとで戻せます。"))), React.createElement("div", {
     style: card
   }, React.createElement("div", {
     style: {
@@ -33957,7 +34014,7 @@ function MonthClose() {
       color: '#64748B',
       margin: '4px 0 12px'
     }
-  }, "駅前クリニックと同じ18列の形です。できたファイルを、いつものようにメールに付けて送ってください。", fix.length > 0 && '直すところが' + fix.length + '件残っています。'), React.createElement("button", {
+  }, "駅前クリニックが提出しているものと同じ17列の形です。できたファイルを、いつものようにメールに付けて送ってください。", fix.length > 0 && '直すところが' + fix.length + '件残っています。'), React.createElement("button", {
     onClick: makeExcel,
     disabled: busy,
     style: {
@@ -33988,6 +34045,8 @@ function MonthClose() {
     date: edit.row.d,
     rec: edit.row.rec,
     plan: edit.row.plan,
+    off: edit.row.off,
+    offMin: edit.row.offMin,
     onClose: () => setEdit(null),
     onSave: v => savePunch(edit.row, edit.person, v)
   }));

@@ -17,7 +17,7 @@
     const r = rec && rec[k];
     return r && r.label ? w + 'の理由：' + r.label + (r.text ? '（' + r.text + '）' : '') : '';
   }).filter(Boolean);
-  const HEADER = ['スタッフコード', '姓 名', '所属グループ名', '実働日数', '欠勤回数', '遅刻回数', '早退回数', '実労働時間', '休憩時間', '遅刻時間', '早退時間', '実シフト外労働時間', '実残業時間', '実深夜時間', '有休日数', '月末有休残', '有休時間', '夜診察勤務'];
+  const HEADER = ['スタッフコード', '姓 名', '所属グループ名', '実働日数', '欠勤回数', '遅刻回数', '早退回数', '実労働時間', '休憩時間', '遅刻時間', '早退時間', '実シフト外労働時間', '実残業時間', '実深夜時間', '有休日数', '有休時間', '（内訳）夜勤務'];
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   const toMin = t => {
@@ -80,6 +80,13 @@
       odd
     };
   }
+  function leaveTime(slots, own, doctor) {
+    if (!slots.length && !own) return null;
+    const m = x => doctor ? 0 : x.surg ? MARGIN_SURG : MARGIN_OUT,
+      s = own ? own[0] : Math.min(...slots.map(x => x.s - m(x))),
+      e = own ? own[1] : Math.max(...slots.map(x => x.e + m(x)));
+    return e > s ? e - s - (doctor ? 0 : autoBreak(e - s)) : null;
+  }
   const nightMin = (w, unit, emp) => (unit === 'nurse' || unit === 'clerk') && emp === 'parttime' ? Math.min(w.net, w.segs.reduce((t, s) => t + Math.max(0, s[1] - Math.max(s[0], NIGHT_FROM)), 0)) : 0;
   function planStart(p, unit) {
     if (!p) return null;
@@ -106,6 +113,7 @@
     recs = {},
     plan = {},
     leave = {},
+    leaveMin = {},
     taken = null,
     inactive = () => null,
     startsOn = () => []
@@ -124,6 +132,7 @@
       earlyMin: 0,
       absent: 0,
       used: 0,
+      usedMin: 0,
       remain: taken ? (person.granted || 0) - Object.values(taken).reduce((t, v) => t + v, 0) : null,
       list: [],
       fix: []
@@ -135,6 +144,9 @@
         mark = rec && rec.mark,
         any = !!(rec && (rec.in || rec.out || rec.in2 || rec.out2));
       if (taken) r.used += taken[d] || 0;else if (lv === 'paid') r.used += 1;else if (lv === 'paid_am' || lv === 'paid_pm') r.used += 0.5;
+      const off = !!(taken && taken[d]) || /^paid/.test(lv || ''),
+        offMin = !off ? 0 : rec && toMin(rec.leave) != null ? toMin(rec.leave) : leaveMin[d];
+      if (off) r.usedMin += offMin || 0;
       const full = !!(rec && rec.in && rec.out);
       let others = [];
       if (full && !p) {
@@ -151,7 +163,9 @@
         w,
         status: '',
         late: 0,
-        early: 0
+        early: 0,
+        off,
+        offMin
       };
       if (w) {
         r.days++;
@@ -185,13 +199,14 @@
           r.absent++;
         }
       } else if (!any && p) row.status = p.noSurg ? '手術なし' : '予定';
-      if (['打刻もれ', '時刻を確認', '欠勤'].includes(row.status)) r.fix.push(row);
+      if (off && offMin == null && !['打刻もれ', '時刻を確認'].includes(row.status)) row.noTime = true;
+      if (row.noTime || ['打刻もれ', '時刻を確認', '欠勤'].includes(row.status)) r.fix.push(row);
       if (any || p || lv || mark) r.list.push(row);
     }
     r.retired = inactive(from) === '退職';
     return r;
   }
-  const taxRow = (r, clinic) => [r.person.code || '', r.person.name, clinic, r.days || '', r.absent || '', r.late || '', r.early || '', dur(r.net), dur(r.brk), dur(r.lateMin), dur(r.earlyMin), '', dur(r.ot), '', r.used || '', r.remain == null ? '' : r.remain, '', dur(r.night)];
+  const taxRow = (r, clinic) => [r.person.code || '', r.person.name, clinic, r.days || '', r.absent || '', r.late || '', r.early || '', dur(r.net), dur(r.brk), dur(r.lateMin), dur(r.earlyMin), '', dur(r.ot), '', r.used || '', dur(r.usedMin), dur(r.night)];
   const hasData = r => !!(r.days || r.absent || r.used);
   const inExcel = r => hasData(r) || !r.retired;
   function workbook(X, rows, group, anes) {
@@ -228,6 +243,7 @@
     period,
     eachDay,
     calcDay,
+    leaveTime,
     planStart,
     payStart,
     sumPerson,
