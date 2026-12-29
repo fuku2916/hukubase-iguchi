@@ -1,7 +1,7 @@
 // 理事長用「3院まとめ」と、分院長用（1つの院だけ）。見るだけ。直すときは、各院のアプリを開く。
 // どちらになるかは config.js の only で決まる（only＝その院だけ）
 (()=>{
-  const {clinics,sources,only,title,menu,trial}=window.ADMIN_CONFIG, {ROWS,readOnlyFetch,load}=window.ADMIN_CORE;
+  const {clinics,sources,only,title,menu,trial,idleMinutes}=window.ADMIN_CONFIG, {ROWS,readOnlyFetch,load}=window.ADMIN_CORE;
   const DEMO=new URLSearchParams(location.search).get('demo')==='1';
   const $=s=>document.querySelector(s);
   const el=(tag,cls,text)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; };
@@ -29,8 +29,22 @@
     const admin=!!me&&me.role==='admin'&&me.active; let full=admin&&me.admin_all!==false;
     if(admin&&!full&&only){ const r=await db.from('board_members').select('board_id, boards!inner(name)').eq('user_id',me.id); if(r.error) throw new Error(r.error.message);
       full=r.data.some(m=>window.ADMIN_CORE.clinicOf(m.boards.name)===only); }   // 分院長用は、その院の管理者も見てよい
-    return {db,name:(me&&me.display_name)||'登録のない人',full};
+    return {db,uid:session.user.id,name:(me&&me.display_name)||'登録のない人',full};
   }
+  // 操作がないときの自動ログアウト。最後に操作した時刻を、ログインしている人のIDと一緒に端末へ書いておく（画面を閉じても残る）
+  // ID も見るのは、あとから別の人が掲示板にログインしたとき、その人を巻きこまないため。管理画面を通らない人には、この印が付かない
+  const LAST=src=>'hukubase-admin-last-'+src.key;
+  const touch=src=>{ if(S[src.key].uid) try{ localStorage.setItem(LAST(src),JSON.stringify({t:Date.now(),uid:S[src.key].uid})); }catch(e){} };
+  const expired=(src,uid)=>{ if(!(idleMinutes>0)) return false; try{ const v=JSON.parse(localStorage.getItem(LAST(src))); return !!v&&v.uid===uid&&Date.now()-v.t>=idleMinutes*60000; }catch(e){ return false; } };
+  async function logout(src,note){
+    const st=S[src.key]; Object.assign(st,{state:'login',data:null,name:null,uid:null,note}); pick(null); clinics.filter(c=>src.clinics.includes(c.key)).forEach(c=>pinMark(c,false)); draw();   // 先に画面から消す
+    localStorage.removeItem(LAST(src)); Object.keys(localStorage).filter(k=>k.startsWith('portal_cache_')).forEach(k=>localStorage.removeItem(k));
+    try{ await src.db.auth.signOut({scope:'local'}); }catch(e){}
+    localStorage.removeItem('sb-'+new URL(src.url).hostname.split('.')[0]+'-auth-token');   // 電波がなくても、この端末からは必ず消す
+  }
+  const IDLE_NOTE=idleMinutes+'分間操作がなかったので、自動でログアウトしました。';
+  // 画面が見えているときだけ確かめる（別のタブで掲示板などを使っている途中に、切ってしまわないため）
+  const checkIdle=()=>{ if(!document.hidden) sources.forEach(s=>{ if(S[s.key].state==='ok'&&expired(s,S[s.key].uid)) logout(s,IDLE_NOTE); }); };
   // 12/29 の昼だけあった「この画面だけのログイン」が残っていたら、共通のログインへ移す
   async function moveOldLogin(src){
     const key='hukubase-admin-'+src.key; if(!localStorage.getItem(key)) return;
@@ -46,10 +60,13 @@
       if(DEMO){ Object.assign(st,{state:'ok',data:window.ADMIN_DEMO[src.key]}); return; }
       // ログインは掲示板などと同じ1つだけ。この画面で入った人が、「アプリで開く」の先でもそのままログインしている人になる
       await moveOldLogin(src);
-      const who=await whoIs(src.db); st.name=who&&who.name;
+      const {data:{session}}=await src.db.auth.getSession();
+      if(session&&expired(src,session.user.id)){ await logout(src,IDLE_NOTE); return; }
+      const who=await whoIs(src.db); st.name=who&&who.name; st.uid=null;
+      if(!who||!who.full) clinics.filter(c=>src.clinics.includes(c.key)).forEach(c=>pinMark(c,false));
       if(!who){ st.state='login'; return; }
       if(!who.full){ st.state='denied'; return; }
-      st.data=await load(src.db,src,only); st.state='ok';
+      st.data=await load(src.db,src,only); st.state='ok'; st.note=null; st.uid=who.uid; touch(src);
     }catch(e){ st.state='error'; st.msg=String(e.message||e); }
     finally{ st.at=new Date(); }
   }
@@ -80,19 +97,27 @@
   // だれのIDで見ているか。ログアウトは、この端末のこのログインだけ（ほかの端末はそのまま）
   function whoCard(src,name){
     const b=el('div','card who'), p=el('p'); p.append(src.name+'：',el('b',null,name),' でログイン中'); b.append(p);
-    const o=el('button','lnk','ログアウト'); o.onclick=async()=>{ o.disabled=true; await src.db.auth.signOut({scope:'local'});
-      Object.keys(localStorage).filter(k=>k.startsWith('portal_cache_')).forEach(k=>localStorage.removeItem(k)); pick(null); await open(src); draw(); };
+    const o=el('button','lnk','ログアウト'); o.onclick=async()=>{ o.disabled=true; await logout(src); };
     b.append(o); return b;
   }
 
   const UNITS=[['nurse','ナース'],['clerk','クラーク'],['doctor','ドクター']];   // シフトアプリの ?unit= の値
+  // シフトアプリの「管理者PINを確かめた」印（このタブだけ・閉じると消える。シフトアプリが自分で付けるものと同じ）
+  const pinMark=(c,on)=>{ if(!c.shiftPin) return; try{ sessionStorage.removeItem('fukumimi_admin_role_'+c.shiftPin); on?sessionStorage.setItem('fukumimi_admin_ok_'+c.shiftPin,'1'):sessionStorage.removeItem('fukumimi_admin_ok_'+c.shiftPin); }catch(e){} };
+  // 押したときに、もう一度だれかを確かめる。管理者のときだけ印を付けて開く。違えば印を消して、ログインの案内を出す
+  async function openShift(c,url,b){
+    const src=srcOf(c.key); b.setAttribute('aria-disabled','true');
+    try{ const who=await whoIs(src.db); if(!who||!who.full){ pinMark(c,false); await open(src); draw(); scrollTo(0,0); return; } pinMark(c,true); location.href=url; }
+    catch(e){ pinMark(c,false); b.after(el('p','err','確かめられませんでした。電波のよいところで、もう一度押してください。')); }
+    finally{ b.removeAttribute('aria-disabled'); }
+  }
   function draw(){
     // ログインの途中で書きかけの文字を消さないよう、状態が同じカードはそのまま残す
     const no=$('#notices');
-    sources.forEach(src=>{ const st=S[src.key], sig=st.state+(st.msg||'')+(st.name||''); let box=no.querySelector('[data-k="'+src.key+'"]');
+    sources.forEach(src=>{ const st=S[src.key], sig=st.state+(st.msg||'')+(st.note||'')+(st.name||''); let box=no.querySelector('[data-k="'+src.key+'"]');
       if(!box){ box=el('div'); box.dataset.k=src.key; no.append(box); }
       if(box.dataset.sig===sig) return; box.dataset.sig=sig; box.replaceChildren();
-      if(st.state==='login') box.append(loginCard(src));
+      if(st.state==='login'){ if(st.note) box.append(el('p','card warn',src.name+'：'+st.note)); box.append(loginCard(src)); }
       if(st.state==='ok'&&!DEMO) box.append(whoCard(src,st.name));
       if(st.state==='denied') box.append(el('p','card warn',src.name+'：今は「'+st.name+'」でログインしています。この画面を見られるのは'+WHO+'だけなので、下から入り直してください。'),loginCard(src));
       if(st.state==='error') box.append(el('p','card warn',src.name+'：読めませんでした（'+st.msg+'）。「更新」を押すか、下から入り直してください。'),loginCard(src));
@@ -118,9 +143,9 @@
       d.append(el('h2',null,c.name+'：'+r.label+'（'+xs.length+'件）'));
       const url=r.open==='shift'?c.shift:c.app+r.open;
       if(url) d.append(el('p','sub','ブラウザの「戻る」（←）で、この画面に戻れます。'));
-      if(url&&!DEMO) d.append(el('p','sub',r.open==='shift'?'シフト表は職種ごとに分かれているので、見たい職種を押してください。':'「'+S[srcOf(c.key).key].name+'」のまま開きます。'));
+      if(url&&!DEMO) d.append(el('p','sub',r.open==='shift'?c.shiftTrial?'シフトアプリはまだ練習用で、架空のデータです。はじめの1回だけ、別のログインがあります。':'シフト表は職種ごとに分かれているので、見たい職種を押してください。':'「'+S[srcOf(c.key).key].name+'」のまま開きます。'));
       if(url&&r.tip) d.append(el('p','sub',r.tip));
-      if(url&&r.open==='shift') UNITS.forEach(([u,n])=>{ const a=el('a','btn',c.name+'の'+n+'のシフトを開く'); a.href=url+'&unit='+u+'&go='+r.go; a.style.margin='0 8px 8px 0'; d.append(a); });   // 院・職種・画面まで住所で指定し、選ぶ画面を出さない
+      if(url&&r.open==='shift'&&!c.shiftTrial) UNITS.forEach(([u,n])=>{ const a=el('a','btn',c.name+'の'+n+'のシフトを開く'); a.href=url+'&unit='+u+'&go='+r.go; a.style.margin='0 8px 8px 0'; if(!DEMO) a.onclick=e=>{ e.preventDefault(); openShift(c,a.href,a); }; d.append(a); });   // 院・職種・画面まで住所で指定し、選ぶ画面を出さない
       else if(url){ const a=el('a','btn',c.name+'のアプリで開く'); a.href=url; d.append(a); } else d.append(el('p','sub','この院のシフトアプリは、まだ本番になっていません。'));
       if(!xs.length) d.append(el('p','sub','いま待っているものはありません。'));
       const ul=el('ul'); xs.slice(0,50).forEach(x=>{ const li=el('li'); li.append(el('time',null,day(x.at)),el('b',null,x.title)); if(x.sub) li.append(el('span',null,x.sub)); ul.append(li); }); d.append(ul);
@@ -133,15 +158,18 @@
     $('#at').textContent=at?at.getHours()+':'+String(at.getMinutes()).padStart(2,'0')+' 時点':'読んでいます…';
   }
 
+  const IDLE_FOOT=idleMinutes>0?idleMinutes+'分間操作がないと、自動でログアウトします。':'';
   document.title=only?title:title+'｜HUKUBASE 管理'; document.body.classList.toggle('clinic',!!only); $('#title').textContent=title; $('#trial').hidden=!trial; $('#grid').classList.toggle('one',clinics.length===1);
-  $('#foot').textContent=only?'数字は見るだけです。数字を押すと中身が出て、答える・直す画面を開けます。':'この画面は見るだけです。数字を押すと中身が出て、その院のアプリを開けます。きょうの出勤予定・勤務の偏り・月末の締めは、シフトアプリとつないでから加えます。';
+  $('#foot').textContent=only?'数字は見るだけです。数字を押すと中身が出て、答える・直す画面を開けます。'+IDLE_FOOT:'この画面は見るだけです。数字を押すと中身が出て、その院のアプリを開けます。きょうの出勤予定・勤務の偏り・月末の締めは、シフトアプリとつないでから加えます。'+IDLE_FOOT;
   if(menu){ const m=$('#menu'); m.hidden=false; m.append(el('h2',null,'仕事の画面を開く')); const g=el('div','menu');
     menu.forEach(x=>{ const a=el('a'); a.href=x.url; const s=el('span'); s.append(el('b',null,x.label),el('small',null,x.hint)); a.append(el('span','ic',x.icon),s); g.append(a); }); m.append(g); }
   if(DEMO) $('#demo').hidden=false;
   else sources.forEach(s=>{ s.make=auth=>window.supabase.createClient(s.url,s.anon,{auth,global:{fetch:readOnlyFetch((i,o)=>fetch(i,o))}}); s.db=s.make({}); });
   $('#reload').onclick=refresh;
   // アプリから戻ってきたら読み直す（ログインの途中のときは、書きかけを消さないよう何もしない）
-  const again=()=>{ if(!document.hidden&&sources.every(s=>S[s.key].state==='ok')) refresh(); };
+  const again=()=>{ checkIdle(); if(!document.hidden&&sources.every(s=>S[s.key].state==='ok')) refresh(); };
   document.addEventListener('visibilitychange',again); addEventListener('pageshow',e=>{ if(e.persisted) again(); });
+  if(!DEMO&&idleMinutes>0){ let last=0; const act=()=>{ if(Date.now()-last<2000) return; checkIdle(); last=Date.now(); sources.forEach(s=>{ if(S[s.key].state==='ok') touch(s); }); };
+    ['pointerdown','keydown','wheel','touchmove','scroll'].forEach(e=>addEventListener(e,act,{passive:true,capture:true})); setInterval(checkIdle,5000); }
   refresh().then(()=>{ if(sel&&!$('#detail').hidden) $('#detail').scrollIntoView({block:'nearest'}); });
 })();

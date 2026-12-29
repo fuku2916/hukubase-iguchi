@@ -1,11 +1,14 @@
 // 管理者用アプリの設定。つなぐデータベースの一覧（公開してよい鍵だけを書く。秘密の鍵は書かない）
 // 分院長用を作るときは、この一覧を自分の院だけにする。ただし、見える範囲を本当に決めるのはデータベース側の決まり（RLS）。
 const PAGES='https://fuku2916.github.io/';
+// shiftPin＝シフトアプリの管理者PINを省く院（?clinic= の値）。管理画面のログインを確かめてから開く（12/29 理事長の決定）
+// shiftTrial＝まだ練習用。いぐちは、本番のシフト（hukumimi-shift ?clinic=iguchi）が空で、開くと駅前の申請と混ざるおそれがあるので、つながない
 window.ADMIN_CONFIG={
   title:'3院まとめ',
+  idleMinutes:0,   // 0＝切ってある（自分のスマホで使う人がほとんどなので。12/29）。5 にすると、5分間操作がないとき自動でログアウトする（各院の管理画面も同じ）
   clinics:[
-    {key:'iguchi',  name:'いぐち',   app:PAGES+'hukubase-iguchi/board/',   shift:PAGES+'hukumimi-shift/?clinic=iguchi'},
-    {key:'ekimae',  name:'駅前',     app:PAGES+'fukumimi-keijiban/',       shift:PAGES+'hukumimi-shift/?clinic=ekimae'},
+    {key:'iguchi',  name:'いぐち',   app:PAGES+'hukubase-iguchi/board/',   shift:PAGES+'hukubase-iguchi/shift/', shiftTrial:true},
+    {key:'ekimae',  name:'駅前',     app:PAGES+'fukumimi-keijiban/',       shift:PAGES+'hukumimi-shift/?clinic=ekimae', shiftPin:'ekimae'},
     {key:'mizutani',name:'みずたに', app:PAGES+'hukubase-mizutani/board/', shift:null},
   ],
   sources:[
@@ -23,7 +26,7 @@ window.ADMIN_CONFIG={
   const name=C.clinics.find(c=>c.key===key).name;   // 題名は「○○クリニック管理画面」（どの院も同じ付け方）
   const src=C.sources.find(s=>s.clinics.includes(key));
   window.ADMIN_CONFIG={
-    only:key, title:name+'クリニック管理画面', trial:true,
+    only:key, idleMinutes:C.idleMinutes, title:name+'クリニック管理画面', trial:true,
     clinics:C.clinics.filter(c=>c.key===key),
     sources:[{...src,name,clinics:[key]}],
     menu:[
