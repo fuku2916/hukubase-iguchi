@@ -5,7 +5,10 @@
   const $=s=>document.querySelector(s);
   const el=(tag,cls,text)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; };
   const S={}; sources.forEach(s=>S[s.key]={state:'loading'});   // loading / login / denied / error / ok
-  let sel=null;
+  // 開いている院と項目。アプリへ行って戻ってきても、同じ所が開くように覚えておく（このタブだけ）
+  let sel=null; const SEL='hukubase-admin-sel';
+  const pick=v=>{ sel=v; try{ v?sessionStorage.setItem(SEL,JSON.stringify(v)):sessionStorage.removeItem(SEL); }catch(e){} };
+  try{ const v=JSON.parse(sessionStorage.getItem(SEL)); if(v&&clinics.some(c=>c.key===v.c)&&ROWS.some(r=>r.key===v.r)) sel=v; }catch(e){}
 
   // ログイン（決まりは HUKU BASE と同じ）
   const kana=s=>s.normalize('NFKC').replace(/\s+/g,'').replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
@@ -73,7 +76,7 @@
   function whoCard(src,name){
     const b=el('div','card who'), p=el('p'); p.append(src.name+'：',el('b',null,name),' でログイン中'); b.append(p);
     const o=el('button','lnk','ログアウト'); o.onclick=async()=>{ o.disabled=true; await src.db.auth.signOut({scope:'local'});
-      Object.keys(localStorage).filter(k=>k.startsWith('portal_cache_')).forEach(k=>localStorage.removeItem(k)); sel=null; await open(src); draw(); };
+      Object.keys(localStorage).filter(k=>k.startsWith('portal_cache_')).forEach(k=>localStorage.removeItem(k)); pick(null); await open(src); draw(); };
     b.append(o); return b;
   }
 
@@ -95,7 +98,7 @@
       clinics.forEach(c=>{ const td=el('td'), xs=items(c.key,r.key);
         if(xs===null) td.append(el('span','na',S[srcOf(c.key).key].state==='loading'?'…':'—'));
         else if(xs===undefined) td.append(el('span','ng','読めません'));
-        else{ const b=el('button','num'+(xs.length?' has':''),String(xs.length)); b.setAttribute('aria-label',c.name+' '+r.label+' '+xs.length+'件'); const on=sel&&sel.c===c.key&&sel.r===r.key; b.setAttribute('aria-pressed',String(!!on)); b.onclick=()=>{ sel=on?null:{c:c.key,r:r.key}; draw(); if(sel) $('#detail').scrollIntoView({block:'nearest'}); }; td.append(b); }
+        else{ const b=el('button','num'+(xs.length?' has':''),String(xs.length)); b.setAttribute('aria-label',c.name+' '+r.label+' '+xs.length+'件'); const on=sel&&sel.c===c.key&&sel.r===r.key; b.setAttribute('aria-pressed',String(!!on)); b.onclick=()=>{ pick(on?null:{c:c.key,r:r.key}); draw(); if(sel) $('#detail').scrollIntoView({block:'nearest'}); }; td.append(b); }
         tr.append(td); }); tb.append(tr); });
     // AI係（動いているか）
     const tr=el('tr'), th=el('th'); th.scope='row'; th.append(el('span','ic','🤖'),el('span','lb','AI係'),el('small',null,'3分以内に動いた合図があるか')); tr.append(th);
@@ -104,16 +107,18 @@
     t.append(tb);
 
     const d=$('#detail'); d.replaceChildren();
-    if(sel){ const c=clinics.find(x=>x.key===sel.c), r=ROWS.find(x=>x.key===sel.r), xs=items(sel.c,sel.r)||[];
+    const ready=sel&&S[srcOf(sel.c).key].state==='ok';   // 読み終わるまでは出さない（「0件」に見えないように）
+    if(ready){ const c=clinics.find(x=>x.key===sel.c), r=ROWS.find(x=>x.key===sel.r), xs=items(sel.c,sel.r)||[];
       d.append(el('h2',null,c.name+'：'+r.label+'（'+xs.length+'件）'));
       const url=r.open==='shift'?c.shift:c.app+r.open;
+      if(url) d.append(el('p','sub','ブラウザの「戻る」（←）で、この画面に戻れます。'));
       if(url&&!DEMO) d.append(el('p','sub',r.open==='shift'?'シフトアプリは、人ごとのIDではなく合言葉で入ります。':'「'+S[srcOf(c.key).key].name+'」のまま開きます。'));
       if(url&&r.tip) d.append(el('p','sub',r.tip));
-      if(url){ const a=el('a','btn',c.name+'のアプリで開く'); a.href=url; a.target='_blank'; a.rel='noopener'; d.append(a); } else d.append(el('p','sub','この院のシフトアプリは、まだ本番になっていません。'));
+      if(url){ const a=el('a','btn',c.name+'のアプリで開く'); a.href=url; d.append(a); } else d.append(el('p','sub','この院のシフトアプリは、まだ本番になっていません。'));
       if(!xs.length) d.append(el('p','sub','いま待っているものはありません。'));
       const ul=el('ul'); xs.slice(0,50).forEach(x=>{ const li=el('li'); li.append(el('time',null,day(x.at)),el('b',null,x.title)); if(x.sub) li.append(el('span',null,x.sub)); ul.append(li); }); d.append(ul);
       if(xs.length>50) d.append(el('p','sub','古い順に50件まで出しています。残りはアプリで見てください。')); }
-    d.hidden=!sel;
+    d.hidden=!ready;
 
     const o=$('#orphans'); o.replaceChildren(); const list=ROWS.map(r=>[r,orphans(r.key).length]).filter(x=>x[1]);
     o.hidden=!list.length; if(list.length) o.append(el('b',null,'上の表に入っていないもの'),el('p','sub','管理者が「本部」として聞いた質問、3院共通のマニュアル、2つの院に所属する人の分など、どの院か1つに決められないものです。'),el('p',null,list.map(([r,n])=>r.label+' '+n+'件').join('　／　')));
@@ -125,6 +130,7 @@
   else sources.forEach(s=>{ s.make=auth=>window.supabase.createClient(s.url,s.anon,{auth,global:{fetch:readOnlyFetch((i,o)=>fetch(i,o))}}); s.db=s.make({}); });
   $('#reload').onclick=refresh;
   // アプリから戻ってきたら読み直す（ログインの途中のときは、書きかけを消さないよう何もしない）
-  document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&sources.every(s=>S[s.key].state==='ok')) refresh(); });
-  refresh();
+  const again=()=>{ if(!document.hidden&&sources.every(s=>S[s.key].state==='ok')) refresh(); };
+  document.addEventListener('visibilitychange',again); addEventListener('pageshow',e=>{ if(e.persisted) again(); });
+  refresh().then(()=>{ if(sel&&!$('#detail').hidden) $('#detail').scrollIntoView({block:'nearest'}); });
 })();
