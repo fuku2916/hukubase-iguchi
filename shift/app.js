@@ -21833,7 +21833,7 @@ ${bodyHtml}
       }],
       onGo: id => id === 'board' ? openBoard() : goView(id)
     });
-  })(), ['staff', 'req', 'ref', 'closure', 'pin', 'keep'].includes(tab) && React.createElement(SubNav, {
+  })(), ['staff', 'req', 'ref', 'closure', 'pin', 'ipad', 'keep'].includes(tab) && React.createElement(SubNav, {
     items: [{
       id: 'staff',
       label: 'スタッフ',
@@ -21854,6 +21854,10 @@ ${bodyHtml}
       id: 'pin',
       label: '暗証番号',
       on: tab === 'pin'
+    }, {
+      id: 'ipad',
+      label: '打刻するiPad',
+      on: tab === 'ipad'
     }, {
       id: 'keep',
       label: '困ったとき',
@@ -21900,7 +21904,7 @@ ${bodyHtml}
     counts: requestCounts(),
     onGo: goView,
     hasUnpublished: hasUnpublished
-  }), tab === 'close' && React.createElement(MonthClose, null), tab === 'keep' && React.createElement("div", {
+  }), tab === 'close' && React.createElement(MonthClose, null), tab === 'ipad' && React.createElement(PunchDevices, null), tab === 'keep' && React.createElement("div", {
     style: {
       padding: 16,
       maxWidth: 760,
@@ -32873,7 +32877,7 @@ var SCREENS = [{
 }, {
   id: 'staff',
   label: '設定',
-  tabs: ['staff', 'req', 'ref', 'closure', 'pin', 'keep']
+  tabs: ['staff', 'req', 'ref', 'closure', 'pin', 'ipad', 'keep']
 }];
 function CountBadge({
   n
@@ -33663,7 +33667,7 @@ function MonthClose() {
       color: '#64748B',
       margin: '6px 0 12px'
     }
-  }, "打刻するiPadの画面は、これから作ります。いまは練習用の打刻を入れて、この画面とExcelを試せます。"), React.createElement("button", {
+  }, "iPadで打刻すると、ここに集まります。練習用の打刻を入れて、この画面とExcelを試すこともできます。"), React.createElement("button", {
     style: btn,
     disabled: busy,
     onClick: practice
@@ -33936,6 +33940,238 @@ function MonthClose() {
     onSave: v => savePunch(edit.row, edit.person, v)
   }));
 }
+async function punchRpc(name, body) {
+  var r = await sbFetch(SUPABASE_URL + '/rest/v1/rpc/' + name, {
+    method: 'POST',
+    cache: 'no-store',
+    headers: tcHeaders({
+      'Content-Type': 'application/json'
+    }),
+    body: JSON.stringify(body || {})
+  });
+  if (!r.ok) throw new Error(r.status === 404 ? '打刻のしくみが、まだデータベースに入っていません。' : 'できませんでした（' + r.status + '）。ログインし直してください。');
+  var t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+function PunchDevices() {
+  var [list, setList] = useState(null),
+    [name, setName] = useState(''),
+    [code, setCode] = useState(null),
+    [err, setErr] = useState(''),
+    [ask, setAsk] = useState(null),
+    [busy, setBusy] = useState(false);
+  var url = new URL('punch/', location.href.split(/[?#]/)[0]).href;
+  var load = () => punchRpc('punch_devices_list').then(l => {
+    setList(l || []);
+    setErr('');
+  }).catch(e => {
+    setList([]);
+    setErr(e.message);
+  });
+  useEffect(() => {
+    load();
+    var t = setInterval(load, 15000);
+    return () => clearInterval(t);
+  }, []);
+  var run = async f => {
+    setBusy(true);
+    setErr('');
+    try {
+      await f();
+    } catch (e) {
+      setErr(e.message);
+    }
+    setBusy(false);
+  };
+  var make = () => run(async () => {
+    var c = await punchRpc('punch_device_new', {
+      p_name: name.trim()
+    });
+    setCode({
+      c,
+      name: name.trim(),
+      n: (list || []).length
+    });
+    setName('');
+  });
+  var drop = d => run(async () => {
+    await punchRpc('punch_device_off', {
+      p_id: d.id
+    });
+    setAsk(null);
+    await load();
+  });
+  var when = t => {
+    if (!t) return '—';
+    var d = new Date(t);
+    return d.getMonth() + 1 + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+  };
+  var card = {
+      background: '#fff',
+      border: '1px solid #E2E8F0',
+      borderRadius: 12,
+      padding: 16,
+      marginBottom: 16
+    },
+    btn = {
+      padding: '10px 16px',
+      border: '1px solid #185FA5',
+      borderRadius: 8,
+      background: '#fff',
+      color: '#185FA5',
+      fontWeight: 700,
+      fontSize: 15,
+      cursor: 'pointer'
+    };
+  return React.createElement("div", {
+    style: {
+      padding: 16,
+      maxWidth: 760
+    }
+  }, React.createElement("h2", {
+    style: {
+      fontSize: 22,
+      marginBottom: 6
+    }
+  }, "打刻するiPad"), React.createElement("div", {
+    style: {
+      fontSize: 15,
+      color: '#475569',
+      marginBottom: 14
+    }
+  }, "ここで登録したiPadだけが、出勤・退勤を打刻できます。スタッフのスマホからは打刻できません。"), err && React.createElement("div", {
+    role: "alert",
+    style: {
+      ...card,
+      color: '#991B1B',
+      background: '#FEF2F2',
+      borderColor: '#FCA5A5'
+    }
+  }, err), React.createElement("div", {
+    style: card
+  }, React.createElement("div", {
+    style: {
+      fontSize: 17,
+      fontWeight: 700,
+      marginBottom: 8
+    }
+  }, "登録しているiPad"), !list ? React.createElement("div", null, "読み込んでいます…") : list.length === 0 ? React.createElement("div", {
+    style: {
+      color: '#64748B'
+    }
+  }, "まだありません。") : list.map(d => React.createElement("div", {
+    key: d.id,
+    style: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 12,
+      flexWrap: 'wrap',
+      padding: '10px 0',
+      borderTop: '1px solid #F1F5F9'
+    }
+  }, React.createElement("b", {
+    style: {
+      fontSize: 17
+    }
+  }, d.name), React.createElement("span", {
+    style: {
+      fontSize: 14,
+      color: '#64748B'
+    }
+  }, "最後の通信 ", when(d.seen)), React.createElement("span", {
+    style: {
+      marginLeft: 'auto',
+      display: 'flex',
+      gap: 8
+    }
+  }, ask === d.id ? React.createElement(React.Fragment, null, React.createElement("button", {
+    style: {
+      ...btn,
+      background: '#B91C1C',
+      borderColor: '#B91C1C',
+      color: '#fff'
+    },
+    disabled: busy,
+    onClick: () => drop(d)
+  }, "打刻できないようにする"), React.createElement("button", {
+    style: btn,
+    onClick: () => setAsk(null)
+  }, "やめる")) : React.createElement("button", {
+    style: btn,
+    onClick: () => setAsk(d.id)
+  }, "登録を外す"))))), React.createElement("div", {
+    style: card
+  }, React.createElement("div", {
+    style: {
+      fontSize: 17,
+      fontWeight: 700,
+      marginBottom: 8
+    }
+  }, "iPadを登録する"), React.createElement("ol", {
+    style: {
+      margin: '0 0 14px',
+      paddingLeft: 22,
+      fontSize: 15,
+      lineHeight: 1.9
+    }
+  }, React.createElement("li", null, "iPadのSafariで ", React.createElement("a", {
+    href: url,
+    target: "_blank",
+    rel: "noopener",
+    style: {
+      color: '#185FA5',
+      overflowWrap: 'anywhere'
+    }
+  }, url), " を開きます。"), React.createElement("li", null, "共有ボタンから「ホーム画面に追加」を押し、できた「打刻」のアイコンから開きます。"), React.createElement("li", null, "下で番号を作り、iPadに入れます。")), code && (list || []).length > code.n ? React.createElement("div", {
+    role: "status",
+    style: {
+      fontSize: 17,
+      color: '#166534',
+      fontWeight: 700
+    }
+  }, "「", code.name, "」を登録しました。") : code ? React.createElement("div", {
+    role: "status"
+  }, React.createElement("div", {
+    style: {
+      fontSize: 40,
+      fontWeight: 700,
+      letterSpacing: '.15em'
+    }
+  }, code.c.slice(0, 4), " ", code.c.slice(4)), React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#64748B'
+    }
+  }, "「", code.name, "」用の番号です。10分のあいだ、1回だけ使えます。")) : null, React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 8,
+      flexWrap: 'wrap',
+      marginTop: 12
+    }
+  }, React.createElement("input", {
+    value: name,
+    onChange: e => setName(e.target.value),
+    maxLength: 40,
+    placeholder: "置き場所（例：受付）",
+    "aria-label": "iPadの置き場所",
+    style: {
+      fontSize: 16,
+      padding: '10px 12px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      flex: '1 1 200px'
+    }
+  }), React.createElement("button", {
+    style: {
+      ...btn,
+      background: '#185FA5',
+      color: '#fff'
+    },
+    disabled: busy || !name.trim(),
+    onClick: make
+  }, "番号を作る"))));
+}
 function todayRoster(all, unit, dk) {
   var u = all && all[unit] || {},
     dow = new Date(dk + 'T00:00').getDay();
@@ -33970,6 +34206,107 @@ function todayRoster(all, unit, dk) {
     }).filter(Boolean)
   };
 }
+function TodayPunches({
+  all,
+  recs,
+  dk
+}) {
+  if (recs === undefined) return null;
+  var head = React.createElement("div", {
+      style: {
+        fontWeight: 700,
+        fontSize: 16,
+        margin: '20px 0 8px'
+      }
+    }, "きょうの出勤・退勤"),
+    now = new Date(),
+    at = now.getHours() * 60 + now.getMinutes();
+  if (recs === null) return React.createElement("div", null, head, React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#991B1B'
+    }
+  }, "打刻を読み込めませんでした。"));
+  var b = tcPeopleAndPlans(all, dk, dk),
+    rows = b.people.filter(p => b.plans[p.key][dk] || recs[p.key] && (recs[p.key].in || recs[p.key].out)).map(p => {
+      var r = recs[p.key] || {},
+        pl = b.plans[p.key][dk],
+        s = TC.planStart(pl, p.unit),
+        i = TC.toMin(r.in),
+        last = r.in2 ? r.out2 : r.out;
+      var st = !r.in && !r.out ? s != null && at > s + 5 ? 'まだ打刻がありません' : 'これから' : !r.in ? '出勤の打刻がありません' : !last ? '出勤中' : '退勤';
+      return {
+        p,
+        r,
+        pl,
+        s,
+        st,
+        late: !p.noJudge && i != null && s != null && i - s > 5 ? i - s : 0
+      };
+    });
+  var color = {
+      'まだ打刻がありません': '#991B1B',
+      '出勤の打刻がありません': '#991B1B',
+      '出勤中': '#166534'
+    },
+    td = {
+      padding: '8px 12px',
+      fontSize: 15,
+      borderBottom: '1px solid #E2E8F0',
+      textAlign: 'left',
+      whiteSpace: 'nowrap'
+    };
+  return React.createElement("div", null, head, rows.length === 0 ? React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#64748B'
+    }
+  }, "きょうの予定も打刻もありません。") : React.createElement("div", {
+    style: {
+      background: '#fff',
+      border: '1px solid #E2E8F0',
+      borderRadius: 12,
+      overflowX: 'auto'
+    }
+  }, React.createElement("table", {
+    style: {
+      borderCollapse: 'collapse',
+      width: '100%'
+    }
+  }, React.createElement("thead", null, React.createElement("tr", null, ['名前', 'シフトの予定', '出勤', '退勤', 'いま'].map(h => React.createElement("th", {
+    key: h,
+    style: {
+      ...td,
+      fontSize: 13,
+      color: '#475569'
+    }
+  }, h)))), React.createElement("tbody", null, rows.map(({
+    p,
+    r,
+    pl,
+    s,
+    st,
+    late
+  }) => React.createElement("tr", {
+    key: p.key
+  }, React.createElement("td", {
+    style: {
+      ...td,
+      fontWeight: 700
+    }
+  }, p.name), React.createElement("td", {
+    style: td
+  }, pl ? TC.hm(s) + '〜' + TC.hm(pl.end) : '—'), React.createElement("td", {
+    style: td
+  }, r.in || '—', r.in2 ? '、' + r.in2 : ''), React.createElement("td", {
+    style: td
+  }, r.out || '—', r.out2 ? '、' + r.out2 : ''), React.createElement("td", {
+    style: {
+      ...td,
+      color: color[st] || '#475569'
+    }
+  }, st, late ? '（遅刻' + late + '分）' : '')))))));
+}
 function TodayView({
   counts,
   onGo,
@@ -33979,10 +34316,11 @@ function TodayView({
     loading: true
   });
   var dk = tdk(new Date()),
-    d = new Date();
+    d = new Date(),
+    tomorrow = tdk(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1));
   useEffect(() => {
     var alive = true;
-    (async () => {
+    var go = async () => {
       try {
         var r = await sbFetch(SUPABASE_URL + '/rest/v1/shift_data?id=eq.' + encodeURIComponent(APP_CLINIC || 'main') + '&select=data', {
           cache: 'no-store',
@@ -33992,18 +34330,30 @@ function TodayView({
           }
         });
         if (!r.ok) throw new Error(String(r.status));
-        var j = await r.json();
-        if (alive) setSt({
-          all: j[0] && j[0].data || {}
-        });
+        var j = await r.json(),
+          all = j[0] && j[0].data || {};
+        if (alive) setSt(s => ({
+          ...s,
+          all,
+          loading: false,
+          error: false
+        }));
+        var rows = await tcRead('?select=id,data&id=gte.day_' + dk + '&id=lt.day_' + tomorrow).catch(() => null);
+        if (alive) setSt(s => ({
+          ...s,
+          recs: rows && Object.fromEntries(rows.map(x => [x.id.slice(15), x.data || {}]))
+        }));
       } catch (e) {
-        if (alive) setSt({
+        if (alive) setSt(s => s.all ? s : {
           error: true
         });
       }
-    })();
+    };
+    go();
+    var t = setInterval(go, 60000);
     return () => {
       alive = false;
+      clearInterval(t);
     };
   }, [dk]);
   var closed = IS_CLOSED_DK(dk) || d.getDay() === 0;
@@ -34143,13 +34493,11 @@ function TodayView({
         color: '#64748B'
       }
     }, "休み：", r.off.join('、')));
-  })), React.createElement("div", {
-    style: {
-      marginTop: 14,
-      fontSize: 13,
-      color: '#64748B'
-    }
-  }, "出勤・退勤の打刻は、いぐち用のタイムカードを作ったあとに、ここに出ます。"));
+  })), st.all && React.createElement(TodayPunches, {
+    all: st.all,
+    recs: st.recs,
+    dk: dk
+  }));
 }
 var LOAD_RULE = {
   week: WEEKLY_LIMIT,
