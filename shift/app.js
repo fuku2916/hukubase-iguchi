@@ -8351,6 +8351,7 @@ function App() {
   var [outpatientClosuresUpdatedAt, setOutpatientClosuresUpdatedAt] = useState(() => saved?.outpatientClosuresUpdatedAt || '');
   var [outpatientDoctorPresence, setOutpatientDoctorPresence] = useState(() => saved?.outpatientDoctorPresence || {});
   var [savingOutpatientClosures, setSavingOutpatientClosures] = useState(false);
+  var [corrBusy, setCorrBusy] = useState('');
   var [showTimecardCorrectionPanel, setShowTimecardCorrectionPanel] = useState(false);
   var [staffMyId, setStaffMyId] = useState(() => {
     var r = loadResume();
@@ -9254,19 +9255,17 @@ function App() {
     if (!SB_ENABLED || sbStatus !== 'ok') return;
     try {
       if (!SB_ACCESS_TOKEN && !(await sbReauth())) return;
-      var r = await sbFetch(SUPABASE_URL + '/rest/v1/rpc/delay_cert_list', {
-        method: 'POST',
-        headers: {
-          'apikey': SUPABASE_KEY,
-          'Authorization': sbBearer(),
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          p_days: 180
-        })
-      }, 15000);
-      if (!r.ok) return;
-      var d = await r.json().catch(() => null);
+      var from = TC.ymd(new Date(Date.now() - 180 * 86400000)),
+        l = await tcRead('?select=id,name:data->>name,sentAt:data->>sentAt,okAt:data->>okAt,archived:data->>archived&id=like.delaycert_*');
+      var d = l.map(x => {
+        var m = /^delaycert_(.+)_(\d{4}-\d\d-\d\d)$/.exec(x.id);
+        return m && {
+          ...x,
+          code: m[1],
+          date: m[2],
+          checked: !!x.okAt
+        };
+      }).filter(x => x && x.date >= from).sort((x, y) => x.date < y.date ? 1 : -1);
       if (Array.isArray(d)) setDcList(d);
     } catch (e) {}
   }, [sbStatus]);
@@ -17494,7 +17493,7 @@ ${bodyHtml}
       paid: 0,
       wish: 0,
       msg: pendingStaffMessageCount(),
-      timecard: pendingTimecardCorrections().length
+      timecard: pendingTimecardCorrections().length + (dcList || []).filter(x => !x.checked && !x.archived).length
     };
     var typeToTmp = {
       paid_full: 'paid',
@@ -21022,13 +21021,60 @@ ${bodyHtml}
       border: '1px solid #FCA5A5'
     };
   }
-  function openTimecardApproval() {
-    if (!ORG_CONFIG.timecardUrl) {
-      alert('タイムカードは、まだこの院のアプリにつないでいません。');
-      return;
+  async function decideCorrection(c, status) {
+    var key = corrKey(c);
+    setCorrBusy(key);
+    try {
+      if (status === 'approved') await tcApplyDay(c.code, c.date, old => ({
+        ...(c.newIn ? {
+          in: c.newIn
+        } : {}),
+        ...(c.newOut ? old.in2 ? {
+          out2: c.newOut
+        } : {
+          out: c.newOut
+        } : {})
+      }));
+      var at = new Date().toISOString(),
+        put = l => (l || []).map(x => corrKey(x) === key ? {
+          ...x,
+          status,
+          decidedAt: at
+        } : x);
+      var hit = false;
+      var ok = await SB.updateReq(v => {
+        var u = unwrapReq(v);
+        hit = u.corrections.some(x => corrKey(x) === key);
+        return wrapReq(u.requests, u.avatars, put(u.corrections), u.board);
+      });
+      if (!ok || !hit) throw new Error(status === 'approved' ? '打刻には入れましたが、申請に「承認済み」の印を付けられませんでした。もう一度押してください。' : '保存できませんでした。もう一度押してください。');
+      correctionsRef.current = put(correctionsRef.current);
+      setCorrections(put);
+    } catch (e) {
+      alert(e.message || 'できませんでした。');
     }
-    var url = ORG_CONFIG.timecardUrl + '?admin=1&tab=appr';
-    window.open(url, '_blank', 'noopener,noreferrer');
+    setCorrBusy('');
+  }
+  async function approveDelayCert(x) {
+    setCorrBusy(x.id);
+    try {
+      await tcApplyDay(x.code, x.date, () => ({
+        mark: 'train'
+      }));
+      var row = (await tcRead('?select=id,data&id=eq.' + encodeURIComponent(x.id)))[0];
+      if (!row) throw new Error('証明書が見つかりません。');
+      await tcSave([{
+        id: x.id,
+        data: {
+          ...row.data,
+          okAt: new Date().toISOString()
+        }
+      }]);
+      await loadDelayCerts();
+    } catch (e) {
+      alert(e.message || 'できませんでした。');
+    }
+    setCorrBusy('');
   }
   function jumpToCorrectionShiftDate(c) {
     var dk = String(c && c.date || '');
@@ -27586,29 +27632,38 @@ ${bodyHtml}
         color: '#475569',
         lineHeight: 1.7
       }
-    }, React.createElement("div", null, "理由: ", React.createElement("b", null, c.reason || '—'), c.note ? '　補足: ' + c.note : ''), React.createElement("div", null, "状態: ", React.createElement("b", null, correctionStatusLabel(c)), c.decidedAt ? '　処理日時: ' + fmtStamp(c.decidedAt) : '', c.adminNote ? '　管理者メモ: ' + c.adminNote : ''), React.createElement("div", null, "自動判定: ", a.msg), React.createElement("div", {
-      style: {
-        color: '#64748B'
-      }
-    }, "※ 他スタッフ退勤中央値±20分の判定は次段階でタイムカード実績を読み込んで追加します。現時点では自動却下せず、管理者判断の補助として表示します。")), React.createElement("div", {
+    }, React.createElement("div", null, "理由: ", React.createElement("b", null, c.reason || '—'), c.note ? '　補足: ' + c.note : ''), React.createElement("div", null, "状態: ", React.createElement("b", null, correctionStatusLabel(c)), c.decidedAt ? '　処理日時: ' + fmtStamp(c.decidedAt) : '', c.adminNote ? '　管理者メモ: ' + c.adminNote : ''), React.createElement("div", null, "自動判定: ", a.msg)), React.createElement("div", {
       style: {
         display: 'flex',
         gap: 8,
         marginTop: 10,
         flexWrap: 'wrap'
       }
-    }, React.createElement("button", {
-      onClick: openTimecardApproval,
+    }, (c.status || 'pending') === 'pending' && React.createElement(React.Fragment, null, React.createElement("button", {
+      disabled: !!corrBusy,
+      onClick: () => decideCorrection(c, 'approved'),
       style: {
         border: 'none',
-        background: (c.status || 'pending') === 'pending' ? '#185FA5' : '#64748B',
+        background: '#185FA5',
         color: '#fff',
         borderRadius: 8,
         padding: '7px 12px',
         fontWeight: 700,
         cursor: 'pointer'
       }
-    }, (c.status || 'pending') === 'pending' ? 'タイムカードで確認・反映' : 'タイムカードで履歴確認'), React.createElement("button", {
+    }, corrBusy === corrKey(c) ? '保存中…' : '承認して打刻に入れる'), React.createElement("button", {
+      disabled: !!corrBusy,
+      onClick: () => decideCorrection(c, 'rejected'),
+      style: {
+        border: '1px solid #FCA5A5',
+        background: '#fff',
+        color: '#991B1B',
+        borderRadius: 8,
+        padding: '7px 12px',
+        fontWeight: 700,
+        cursor: 'pointer'
+      }
+    }, "却下する")), React.createElement("button", {
       onClick: () => jumpToCorrectionShiftDate(c),
       style: {
         border: '1px solid #CBD5E1',
@@ -27789,7 +27844,8 @@ ${bodyHtml}
           cursor: 'pointer'
         }
       }, "📎 証明書を見る"), !x.checked && !x.archived && React.createElement("button", {
-        onClick: openTimecardApproval,
+        disabled: !!corrBusy,
+        onClick: () => approveDelayCert(x),
         style: {
           border: 'none',
           background: '#185FA5',
@@ -27799,7 +27855,7 @@ ${bodyHtml}
           fontWeight: 700,
           cursor: 'pointer'
         }
-      }, "タイムカードで確認する（電車の遅延にする）")));
+      }, corrBusy === x.id ? '保存中…' : '確認した（遅刻に数えない）')));
     })), React.createElement("div", {
       style: {
         fontSize: 11,
@@ -27807,7 +27863,7 @@ ${bodyHtml}
         marginTop: 10,
         lineHeight: 1.7
       }
-    }, "確認するとその日の遅刻に数えなくなり、本人に「遅延証明書を受け取りました」と届きます。確認はタイムカードの「申請の承認」で行います。")));
+    }, "確認すると、その日の遅刻に数えなくなります。")));
   })(), React.createElement("div", {
     id: "paidsec-paid",
     style: {
@@ -33121,6 +33177,38 @@ async function tcSave(rows) {
   });
   if (!r.ok) throw new Error('保存できませんでした（' + r.status + '）');
   if ((await r.json()).length !== rows.length) throw new Error('保存できませんでした。ログインし直してください。');
+}
+async function tcApplyDay(code, date, change) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(date || '')) throw new Error('対象の日が分かりません。');
+  var r = await sbFetch(SUPABASE_URL + '/rest/v1/shift_data?id=eq.' + encodeURIComponent(APP_CLINIC || 'main') + '&select=data', {
+    cache: 'no-store',
+    headers: tcHeaders()
+  });
+  if (!r.ok) throw new Error('名簿を読み込めませんでした（' + r.status + '）');
+  var sh = await r.json(),
+    p = code && tcPeopleAndPlans(sh[0] && sh[0].data || {}, date, date).people.find(x => x.code === String(code));
+  if (!p) throw new Error('公開中の名簿に、この職員番号の人がいません。');
+  var id = TC.rowId(date, p.sheet, p.id),
+    {
+      log,
+      ...old
+    } = ((await tcRead('?select=id,data&id=eq.' + encodeURIComponent(id)))[0] || {}).data || {},
+    now = {
+      ...old,
+      ...change(old)
+    };
+  var [a, b, c, e] = ['in', 'out', 'in2', 'out2'].map(k => TC.toMin(now[k]));
+  if (a != null && b != null && b <= a || c != null && (b == null || c < b) || e != null && (c == null || e <= c)) throw new Error('出勤と退勤の順番が合いません。「月末の締め」で時刻を直してください。');
+  await tcSave([{
+    id,
+    data: {
+      ...now,
+      log: [...(log || []), {
+        at: new Date().toISOString(),
+        before: old
+      }].slice(-20)
+    }
+  }]);
 }
 function tcPeopleAndPlans(all, from, to) {
   var flags = {},
