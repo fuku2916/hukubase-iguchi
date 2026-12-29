@@ -25,8 +25,8 @@
 
   // 見るもの。open＝その院のアプリで直す画面
   const ROWS=[
-    {key:'leave',  icon:'🗓️', label:'休み・出勤の申請',     hint:'シフトにまだ取り込まれていないもの', open:'shift'},
-    {key:'punch',  icon:'⏱️', label:'打刻の修正の申請',     hint:'まだ取り込まれていないもの',         open:'shift'},
+    {key:'leave',  icon:'🗓️', label:'休み・出勤の申請',     hint:'シフトにまだ取り込まれていないもの', open:'shift', go:'requests'},
+    {key:'punch',  icon:'⏱️', label:'打刻の修正の申請',     hint:'まだ取り込まれていないもの',         open:'shift', go:'punchreq'},
     {key:'inquiry',icon:'✉️', label:'スタッフからの連絡',   hint:'「確認済み」になっていないもの',     open:'#/msg', tip:'開いた先で、上の「スタッフから」を押すと出ます。'},
     {key:'ai',     icon:'✨', label:'AIへの質問', hint:'答えられなかったものなど「要対応」',         open:'#/ainote'},
     {key:'manual', icon:'📝', label:'マニュアルへのコメント', hint:'まだ対応済みでないもの',           open:'#/mnote'},

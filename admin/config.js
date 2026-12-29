@@ -5,7 +5,7 @@ window.ADMIN_CONFIG={
   title:'3院まとめ',
   clinics:[
     {key:'iguchi',  name:'いぐち',   app:PAGES+'hukubase-iguchi/board/',   shift:PAGES+'hukumimi-shift/?clinic=iguchi'},
-    {key:'ekimae',  name:'駅前',     app:PAGES+'fukumimi-keijiban/',       shift:PAGES+'hukumimi-shift/'},
+    {key:'ekimae',  name:'駅前',     app:PAGES+'fukumimi-keijiban/',       shift:PAGES+'hukumimi-shift/?clinic=ekimae'},
     {key:'mizutani',name:'みずたに', app:PAGES+'hukubase-mizutani/board/', shift:null},
   ],
   sources:[

@@ -85,6 +85,7 @@
     b.append(o); return b;
   }
 
+  const UNITS=[['nurse','ナース'],['clerk','クラーク'],['doctor','ドクター']];   // シフトアプリの ?unit= の値
   function draw(){
     // ログインの途中で書きかけの文字を消さないよう、状態が同じカードはそのまま残す
     const no=$('#notices');
@@ -117,9 +118,10 @@
       d.append(el('h2',null,c.name+'：'+r.label+'（'+xs.length+'件）'));
       const url=r.open==='shift'?c.shift:c.app+r.open;
       if(url) d.append(el('p','sub','ブラウザの「戻る」（←）で、この画面に戻れます。'));
-      if(url&&!DEMO) d.append(el('p','sub',r.open==='shift'?'シフトアプリは、人ごとのIDではなく合言葉で入ります。':'「'+S[srcOf(c.key).key].name+'」のまま開きます。'));
+      if(url&&!DEMO) d.append(el('p','sub',r.open==='shift'?'シフト表は職種ごとに分かれているので、見たい職種を押してください。':'「'+S[srcOf(c.key).key].name+'」のまま開きます。'));
       if(url&&r.tip) d.append(el('p','sub',r.tip));
-      if(url){ const a=el('a','btn',c.name+'のアプリで開く'); a.href=url; d.append(a); } else d.append(el('p','sub','この院のシフトアプリは、まだ本番になっていません。'));
+      if(url&&r.open==='shift') UNITS.forEach(([u,n])=>{ const a=el('a','btn',c.name+'の'+n+'のシフトを開く'); a.href=url+'&unit='+u+'&go='+r.go; a.style.margin='0 8px 8px 0'; d.append(a); });   // 院・職種・画面まで住所で指定し、選ぶ画面を出さない
+      else if(url){ const a=el('a','btn',c.name+'のアプリで開く'); a.href=url; d.append(a); } else d.append(el('p','sub','この院のシフトアプリは、まだ本番になっていません。'));
       if(!xs.length) d.append(el('p','sub','いま待っているものはありません。'));
       const ul=el('ul'); xs.slice(0,50).forEach(x=>{ const li=el('li'); li.append(el('time',null,day(x.at)),el('b',null,x.title)); if(x.sub) li.append(el('span',null,x.sub)); ul.append(li); }); d.append(ul);
       if(xs.length>50) d.append(el('p','sub','古い順に50件まで出しています。残りはアプリで見てください。')); }
