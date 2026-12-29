@@ -141,7 +141,7 @@ function addPunch(r, kind, h) {
   if (kind === 'in') {
     if (!r.in && (!r.out || h < r.out)) r.in = h;else if (r.out && !r.in2 && h >= r.out) r.in2 = h;
   } else if (kind === 'out') {
-    if (r.in2 && !r.out2 && h > r.in2) r.out2 = h;else if (!r.out && (!r.in || h > r.in)) r.out = h;
+    if (r.in2 && !r.out2 && h >= r.in2) r.out2 = h;else if (!r.out && (!r.in || h >= r.in)) r.out = h;
   }
   return r;
 }

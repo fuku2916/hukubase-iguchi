@@ -1,4 +1,4 @@
-window.SHIFT_BUILD="i9";
+window.SHIFT_BUILD="i10";
 window.SHIFT_CONFIG={
  "orgId": "fukumimi",
  "orgName": "福耳会",

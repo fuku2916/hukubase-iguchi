@@ -33187,7 +33187,10 @@ function tcPeopleAndPlans(all, from, to) {
           isSurg = sl => sl.type === 'surg' || String(sl.label || '').includes('手術');
         var first = whole.length ? ownIn != null ? ownIn : Math.min(...whole.map(x => x.r.s - (isSurg(x.sl) ? 30 : 15))) : null;
         if (first != null) (starts[dk] = starts[dk] || []).push([doc ? 'doctor' : unit, first]);
-        var mc = (u.manualClosedDays || {})[dk];
+        var mc = {
+          ...(all && all.shared || {}).manualClosedDays,
+          ...u.manualClosedDays
+        }[dk];
         if (mc === true || mc !== false && hol[+dk.slice(0, 4)][dk]) return;
         if (!mine.length) return;
         var inOwn = ownIn;
