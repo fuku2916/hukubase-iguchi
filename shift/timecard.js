@@ -114,6 +114,7 @@
     plan = {},
     leave = {},
     leaveMin = {},
+    leaveBase = {},
     taken = null,
     inactive = () => null,
     startsOn = () => []
@@ -165,7 +166,8 @@
         late: 0,
         early: 0,
         off,
-        offMin
+        offMin,
+        offBase: off && offMin != null && !!leaveBase[d] && !(rec && toMin(rec.leave) != null)
       };
       if (w) {
         r.days++;

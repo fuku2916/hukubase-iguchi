@@ -1447,6 +1447,17 @@ function baseShiftForDateV378(bs, dk) {
     from: v.from
   };
 }
+function getABPatternForDate(d) {
+  var year = d.getFullYear();
+  var jan1 = new Date(year, 0, 1);
+  var dayOfWeek = jan1.getDay();
+  var daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  var firstMon = new Date(jan1);
+  firstMon.setDate(jan1.getDate() + daysToMonday);
+  var diffDays = Math.floor((d - firstMon) / (1000 * 60 * 60 * 24));
+  var weekIdx = Math.floor(diffDays / 7);
+  return weekIdx % 2 === 0 ? 'A' : 'B';
+}
 function baseDayBeforeV378(dk) {
   var d = new Date(dk + 'T00:00:00');
   d.setDate(d.getDate() - 1);
@@ -13161,17 +13172,6 @@ ${bodyHtml}
 </body></html>`);
     printWin.document.close();
     injectPrintButton(printWin);
-  }
-  function getABPatternForDate(d) {
-    var year = d.getFullYear();
-    var jan1 = new Date(year, 0, 1);
-    var dayOfWeek = jan1.getDay();
-    var daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-    var firstMon = new Date(jan1);
-    firstMon.setDate(jan1.getDate() + daysToMonday);
-    var diffDays = Math.floor((d - firstMon) / (1000 * 60 * 60 * 24));
-    var weekIdx = Math.floor(diffDays / 7);
-    return weekIdx % 2 === 0 ? 'A' : 'B';
   }
   function applyBaseShiftToMonth(overwrite) {
     if (overwrite && lockedMonths[String(y) + '-' + String(m).padStart(2, '0')]) return {
@@ -33210,6 +33210,26 @@ async function tcApplyDay(code, date, change) {
     }
   }]);
 }
+function baseLeaveTime(u, unit, sid, dk, type, list, doc) {
+  var d = new Date(dk + 'T00:00'),
+    dow = d.getDay(),
+    v = baseShiftForDateV378(u.baseShift, dk),
+    ab = getABPatternForDate(d),
+    day = (v[ab] || {})[dow] || {};
+  var rot = unit === 'clerk' ? normalizeRotationV372(v.rotation) : null,
+    own = rot && rotationTimeFor(rot, sid, d) || (((v.times || {})[ab] || {})[dow] || {})[String(sid)] || {};
+  var w = list.filter(sl => (day[sl.id] || []).includes(sid) && (type === 'paid' || halfLeaveCoversSlot(type, sl))).map(sl => ({
+    r: slotRangeMin(sl),
+    surg: sl.type === 'surg' || String(sl.label || '').includes('手術')
+  })).filter(x => x.r && x.r.s != null && x.r.e != null).map(x => ({
+    s: x.r.s,
+    e: x.r.e,
+    surg: x.surg
+  }));
+  var i = hmToMin(own.in),
+    o = hmToMin(own.out2 || own.out);
+  return w.length ? TC.leaveTime(w, type === 'paid' && i != null && o != null ? [i, o] : null, doc) : null;
+}
 function tcPeopleAndPlans(all, from, to) {
   var flags = {},
     cal = {};
@@ -33223,6 +33243,7 @@ function tcPeopleAndPlans(all, from, to) {
     plans = {},
     leaves = {},
     leaveMin = {},
+    leaveBase = {},
     taken = {},
     status = {},
     starts = {},
@@ -33232,6 +33253,13 @@ function tcPeopleAndPlans(all, from, to) {
     var y = +d.slice(0, 4);
     if (!hol[y]) hol[y] = getJapaneseHolidays(y) || {};
   });
+  var shut = (dk, u) => {
+    var mc = {
+      ...(all && all.shared || {}).manualClosedDays,
+      ...u.manualClosedDays
+    }[dk];
+    return mc === true || mc !== false && !!hol[+dk.slice(0, 4)][dk];
+  };
   var byCode = {};
   Object.assign(status, (all && all.shared || {}).staffStatus || {});
   ['nurse', 'clerk', 'doctor'].forEach(unit => {
@@ -33281,6 +33309,7 @@ function tcPeopleAndPlans(all, from, to) {
         plans[key] = {};
         leaves[key] = {};
         leaveMin[key] = {};
+        leaveBase[key] = {};
       }
       days.forEach(dk => {
         var dow = new Date(dk + 'T00:00').getDay(),
@@ -33315,14 +33344,14 @@ function tcPeopleAndPlans(all, from, to) {
             surg: x.surg
           }));
           var _t2 = TC.leaveTime(w, type === 'paid' && ownIn != null && outOwn != null ? [ownIn, outOwn] : null, doc);
+          if (_t2 == null && !shut(dk, u)) {
+            _t2 = baseLeaveTime(u, unit, s.id, dk, type, list, doc);
+            if (_t2 != null) leaveBase[key][dk] = true;
+          }
           if (_t2 != null) leaveMin[key][dk] = _t2;
         }
         if (first != null) (starts[dk] = starts[dk] || []).push([doc ? 'doctor' : unit, first]);
-        var mc = {
-          ...(all && all.shared || {}).manualClosedDays,
-          ...u.manualClosedDays
-        }[dk];
-        if (mc === true || mc !== false && hol[+dk.slice(0, 4)][dk]) return;
+        if (shut(dk, u)) return;
         if (!mine.length) return;
         var inOwn = ownIn;
         if (type === 'paid_am' && inOwn != null && inOwn < 720) inOwn = hmToMin(own.in2);
@@ -33366,6 +33395,7 @@ function tcPeopleAndPlans(all, from, to) {
     plans,
     leaves,
     leaveMin,
+    leaveBase,
     taken,
     inactive,
     startsOn: (d, unit) => (starts[d] || []).filter(x => !unit || x[0] === unit).map(x => x[1])
@@ -33517,7 +33547,7 @@ function PunchEdit({
       color: '#475569',
       marginTop: 12
     }
-  }, "有休の時間（空のままなら、シフトから計算します", offMin != null ? '：' + TC.hm(offMin) : '', "）", React.createElement("input", {
+  }, "有休の時間（空のままなら、その日のシフトか基本シフトから計算します", offMin != null ? '：' + TC.hm(offMin) : '', "）", React.createElement("input", {
     value: v.leave || '',
     onChange: set('leave'),
     inputMode: "numeric",
@@ -33632,6 +33662,7 @@ function MonthClose() {
       plan: base.plans[p.key],
       leave: base.leaves[p.key],
       leaveMin: base.leaveMin[p.key],
+      leaveBase: base.leaveBase[p.key],
       taken: base.taken[p.key],
       inactive: base.inactive(p.code),
       startsOn: base.startsOn
@@ -34053,7 +34084,7 @@ function MonthClose() {
         ...L,
         fontSize: 14
       }
-    }, [x.status, x.off && x.offMin != null && '有休' + TC.hm(x.offMin), x.late && '遅刻' + x.late + '分', x.early && '早退' + x.early + '分', x.rec && x.rec.mark && x.rec.mark !== 'bereave' && TC.MARKS[x.rec.mark], ...TC.reasonText(x.rec), x.rec && x.rec.log && '直した記録あり'].filter(Boolean).join('、')), React.createElement("td", {
+    }, [x.status, x.off && x.offMin != null && '有休' + TC.hm(x.offMin) + (x.offBase ? '（基本シフトの時間）' : ''), x.late && '遅刻' + x.late + '分', x.early && '早退' + x.early + '分', x.rec && x.rec.mark && x.rec.mark !== 'bereave' && TC.MARKS[x.rec.mark], ...TC.reasonText(x.rec), x.rec && x.rec.log && '直した記録あり'].filter(Boolean).join('、')), React.createElement("td", {
       style: td
     }, x.d <= today && React.createElement("button", {
       onClick: () => setEdit({
