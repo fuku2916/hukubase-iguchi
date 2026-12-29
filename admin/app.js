@@ -14,7 +14,7 @@
     if(/[^\x00-\x7f]/.test(id)){ const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(kana(id)));
       return 'kana-'+[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,16)+'@'+src.domain; }
     if(id.includes('@')) return id.toLowerCase();
-    const {data}=await src.own.rpc('login_email',{lid:id}); return data||id.toLowerCase()+'@'+src.domain;
+    const {data}=await src.db.rpc('login_email',{lid:id}); return data||id.toLowerCase()+'@'+src.domain;
   }
   // だれでログインしているか。full＝全体の管理者（この画面を見てよい人）
   async function whoIs(db){
@@ -23,18 +23,25 @@
     if(error) throw new Error(error.message);
     return {db,name:(me&&me.display_name)||'登録のない人',full:!!me&&me.role==='admin'&&me.active&&me.admin_all!==false};
   }
+  // 12/29 の昼だけあった「この画面だけのログイン」が残っていたら、共通のログインへ移す
+  async function moveOldLogin(src){
+    const key='hukubase-admin-'+src.key; if(!localStorage.getItem(key)) return;
+    try{ const old=src.make({storageKey:key,autoRefreshToken:false,detectSessionInUrl:false}), who=await whoIs(old);
+      if(who&&who.full){ const {data:{session}}=await old.auth.getSession(); await become(src,session); } }
+    finally{ localStorage.removeItem(key); }
+  }
+  // 掲示板などと共通のログインを、この人に入れかえる
+  async function become(src,s){ const {error}=await src.db.auth.setSession({access_token:s.access_token,refresh_token:s.refresh_token}); if(error) throw new Error(error.message); }
   async function open(src){
     const st=S[src.key];
     try{
       if(DEMO){ Object.assign(st,{state:'ok',data:window.ADMIN_DEMO[src.key]}); return; }
-      // この画面だけのログインを先に使う。無ければ、掲示板などと共通のログインを借りる（共通の方は変えない）
-      const own=await whoIs(src.own);
-      const board=await whoIs(src.shared);   // 「アプリで開く」の先（掲示板）は、こちらのログインで開く
-      const who=own&&own.full?own:board;
-      if(own&&!own.full) await src.own.auth.signOut({scope:'local'});
+      // ログインは掲示板などと同じ1つだけ。この画面で入った人が、「アプリで開く」の先でもそのままログインしている人になる
+      await moveOldLogin(src);
+      const who=await whoIs(src.db); st.name=who&&who.name;
       if(!who){ st.state='login'; return; }
-      if(!who.full){ st.state='denied'; st.name=who.name; return; }
-      st.data=await load(who.db,src); st.board=board; st.state='ok';
+      if(!who.full){ st.state='denied'; return; }
+      st.data=await load(src.db,src); st.state='ok';
     }catch(e){ st.state='error'; st.msg=String(e.message||e); }
     finally{ st.at=new Date(); }
   }
@@ -46,18 +53,28 @@
   const day=s=>{ const d=new Date(s); return (d.getMonth()+1)+'/'+d.getDate(); };
 
   function loginCard(src){
-    const f=el('form','card login'); f.append(el('h2',null,src.name+'にログイン'),el('p','sub','全体の管理者のIDで入ってください。IDとパスワードは HUKU BASE と同じです。ほかのアプリのログインは変わりません。'));
+    const f=el('form','card login'); f.append(el('h2',null,src.name+'にログイン'),el('p','sub','全体の管理者のIDで入ってください。IDとパスワードは HUKU BASE と同じです。「アプリで開く」の先の掲示板も、このIDに変わります。'));
     const mk=(label,type,ac)=>{ const l=el('label',null,label), i=el('input'); i.type=type; i.autocomplete=ac; i.required=true; l.append(i); f.append(l); return i; };
     const id=mk('ID','text','username'), pw=mk('パスワード','password','current-password'); id.autocapitalize='off';
     const err=el('p','err'); err.setAttribute('role','alert'); const b=el('button','btn','ログインする'); f.append(err,b);
     f.onsubmit=async e=>{ e.preventDefault(); b.disabled=true; err.textContent='';
-      try{ const {error}=await src.own.auth.signInWithPassword({email:await emailOf(src,id.value),password:pw.value.length<8?pw.value+'#hukubase':pw.value});
+      // 先に、残らない形でログインして本人を確かめる。全体の管理者のときだけ、共通のログインを入れかえる
+      try{ const tmp=src.make({persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'hukubase-admin-check'}); const {data,error}=await tmp.auth.signInWithPassword({email:await emailOf(src,id.value),password:pw.value.length<8?pw.value+'#hukubase':pw.value});
         if(error) throw new Error(/Invalid/.test(error.message)?'IDかパスワードが違います':error.message);
-        const who=await whoIs(src.own);
-        if(!who||!who.full){ await src.own.auth.signOut({scope:'local'}); throw new Error((who?who.name+' は':'')+'全体の管理者ではないので、この画面を見られません'); }
+        const who=await whoIs(tmp);
+        if(!who||!who.full){ await tmp.auth.signOut({scope:'local'}); throw new Error((who?who.name+' は':'')+'全体の管理者ではないので、この画面を見られません'); }
+        await become(src,data.session);
         S[src.key].state='loading'; draw(); await open(src); draw(); }
       catch(e2){ err.textContent=e2.message; b.disabled=false; } };
     return f;
+  }
+
+  // だれのIDで見ているか。ログアウトは、この端末のこのログインだけ（ほかの端末はそのまま）
+  function whoCard(src,name){
+    const b=el('div','card who'), p=el('p'); p.append(src.name+'：',el('b',null,name),' でログイン中'); b.append(p);
+    const o=el('button','lnk','ログアウト'); o.onclick=async()=>{ o.disabled=true; await src.db.auth.signOut({scope:'local'});
+      Object.keys(localStorage).filter(k=>k.startsWith('portal_cache_')).forEach(k=>localStorage.removeItem(k)); sel=null; await open(src); draw(); };
+    b.append(o); return b;
   }
 
   function draw(){
@@ -67,6 +84,7 @@
       if(!box){ box=el('div'); box.dataset.k=src.key; no.append(box); }
       if(box.dataset.sig===sig) return; box.dataset.sig=sig; box.replaceChildren();
       if(st.state==='login') box.append(loginCard(src));
+      if(st.state==='ok'&&!DEMO) box.append(whoCard(src,st.name));
       if(st.state==='denied') box.append(el('p','card warn',src.name+'：今は「'+st.name+'」でログインしています。この画面を見られるのは全体の管理者だけなので、下から入り直してください。'),loginCard(src));
       if(st.state==='error') box.append(el('p','card warn',src.name+'：読めませんでした（'+st.msg+'）。「更新」を押すか、下から入り直してください。'),loginCard(src));
     });
@@ -89,10 +107,7 @@
     if(sel){ const c=clinics.find(x=>x.key===sel.c), r=ROWS.find(x=>x.key===sel.r), xs=items(sel.c,sel.r)||[];
       d.append(el('h2',null,c.name+'：'+r.label+'（'+xs.length+'件）'));
       const url=r.open==='shift'?c.shift:c.app+r.open;
-      const bd=S[srcOf(c.key).key].board;
-      if(url&&r.open!=='shift'&&!DEMO&&!(bd&&bd.full)) d.append(el('p','warn',bd
-        ?'掲示板アプリは、今「'+bd.name+'」でログインしています。このまま開いても、管理者用の中身は出ません。開いた先の右上の丸い印（マイページ）を押し、「ログアウト」してから、全体の管理者のIDで入り直してください。'
-        :'開いた先で、全体の管理者のIDでログインしてください。'));
+      if(url&&!DEMO) d.append(el('p','sub',r.open==='shift'?'シフトアプリは、人ごとのIDではなく合言葉で入ります。':'「'+S[srcOf(c.key).key].name+'」のまま開きます。'));
       if(url&&r.tip) d.append(el('p','sub',r.tip));
       if(url){ const a=el('a','btn',c.name+'のアプリで開く'); a.href=url; a.target='_blank'; a.rel='noopener'; d.append(a); } else d.append(el('p','sub','この院のシフトアプリは、まだ本番になっていません。'));
       if(!xs.length) d.append(el('p','sub','いま待っているものはありません。'));
@@ -107,8 +122,7 @@
   }
 
   if(DEMO) $('#demo').hidden=false;
-  else sources.forEach(s=>{ const mk=auth=>window.supabase.createClient(s.url,s.anon,{auth,global:{fetch:readOnlyFetch((i,o)=>fetch(i,o))}});
-    s.shared=mk({}); s.own=mk({storageKey:'hukubase-admin-'+s.key}); });
+  else sources.forEach(s=>{ s.make=auth=>window.supabase.createClient(s.url,s.anon,{auth,global:{fetch:readOnlyFetch((i,o)=>fetch(i,o))}}); s.db=s.make({}); });
   $('#reload').onclick=refresh;
   // アプリから戻ってきたら読み直す（ログインの途中のときは、書きかけを消さないよう何もしない）
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&sources.every(s=>S[s.key].state==='ok')) refresh(); });
