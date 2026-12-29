@@ -27,7 +27,7 @@
   const ROWS=[
     {key:'leave',  icon:'🗓️', label:'休み・出勤の申請',     hint:'シフトにまだ取り込まれていないもの', open:'shift'},
     {key:'punch',  icon:'⏱️', label:'打刻の修正の申請',     hint:'まだ取り込まれていないもの',         open:'shift'},
-    {key:'inquiry',icon:'✉️', label:'スタッフからの連絡',   hint:'「確認済み」になっていないもの',     open:'#/msg'},
+    {key:'inquiry',icon:'✉️', label:'スタッフからの連絡',   hint:'「確認済み」になっていないもの',     open:'#/msg', tip:'開いた先で、上の「スタッフから」を押すと出ます。'},
     {key:'ai',     icon:'✨', label:'AIへの質問', hint:'答えられなかったものなど「要対応」',         open:'#/ainote'},
     {key:'manual', icon:'📝', label:'マニュアルへのコメント', hint:'まだ対応済みでないもの',           open:'#/mnote'},
     {key:'revise', icon:'🛠️', label:'手順書の改訂案',       hint:'承認を待っているもの',               open:'#/revise'},

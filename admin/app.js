@@ -29,11 +29,12 @@
       if(DEMO){ Object.assign(st,{state:'ok',data:window.ADMIN_DEMO[src.key]}); return; }
       // この画面だけのログインを先に使う。無ければ、掲示板などと共通のログインを借りる（共通の方は変えない）
       const own=await whoIs(src.own);
-      const who=own&&own.full?own:await whoIs(src.shared);
+      const board=await whoIs(src.shared);   // 「アプリで開く」の先（掲示板）は、こちらのログインで開く
+      const who=own&&own.full?own:board;
       if(own&&!own.full) await src.own.auth.signOut({scope:'local'});
       if(!who){ st.state='login'; return; }
       if(!who.full){ st.state='denied'; st.name=who.name; return; }
-      st.data=await load(who.db,src); st.state='ok';
+      st.data=await load(who.db,src); st.board=board; st.state='ok';
     }catch(e){ st.state='error'; st.msg=String(e.message||e); }
     finally{ st.at=new Date(); }
   }
@@ -88,6 +89,11 @@
     if(sel){ const c=clinics.find(x=>x.key===sel.c), r=ROWS.find(x=>x.key===sel.r), xs=items(sel.c,sel.r)||[];
       d.append(el('h2',null,c.name+'：'+r.label+'（'+xs.length+'件）'));
       const url=r.open==='shift'?c.shift:c.app+r.open;
+      const bd=S[srcOf(c.key).key].board;
+      if(url&&r.open!=='shift'&&!DEMO&&!(bd&&bd.full)) d.append(el('p','warn',bd
+        ?'掲示板アプリは、今「'+bd.name+'」でログインしています。このまま開いても、管理者用の中身は出ません。開いた先の右上の丸い印（マイページ）を押し、「ログアウト」してから、全体の管理者のIDで入り直してください。'
+        :'開いた先で、全体の管理者のIDでログインしてください。'));
+      if(url&&r.tip) d.append(el('p','sub',r.tip));
       if(url){ const a=el('a','btn',c.name+'のアプリで開く'); a.href=url; a.target='_blank'; a.rel='noopener'; d.append(a); } else d.append(el('p','sub','この院のシフトアプリは、まだ本番になっていません。'));
       if(!xs.length) d.append(el('p','sub','いま待っているものはありません。'));
       const ul=el('ul'); xs.slice(0,50).forEach(x=>{ const li=el('li'); li.append(el('time',null,day(x.at)),el('b',null,x.title)); if(x.sub) li.append(el('span',null,x.sub)); ul.append(li); }); d.append(ul);
@@ -104,5 +110,7 @@
   else sources.forEach(s=>{ const mk=auth=>window.supabase.createClient(s.url,s.anon,{auth,global:{fetch:readOnlyFetch((i,o)=>fetch(i,o))}});
     s.shared=mk({}); s.own=mk({storageKey:'hukubase-admin-'+s.key}); });
   $('#reload').onclick=refresh;
+  // アプリから戻ってきたら読み直す（ログインの途中のときは、書きかけを消さないよう何もしない）
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&sources.every(s=>S[s.key].state==='ok')) refresh(); });
   refresh();
 })();
