@@ -2812,6 +2812,52 @@ function sbReauth() {
   });
   return _reauthing;
 }
+function askFixReason(detail) {
+  return new Promise(done => {
+    var h = (t, css, txt) => {
+      var e = document.createElement(t);
+      e.style.cssText = css;
+      if (txt) e.textContent = txt;
+      return e;
+    };
+    var bg = h('div', 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px');
+    var box = h('div', 'background:#fff;border-radius:14px;padding:22px;width:100%;max-width:460px;font-size:15px;line-height:1.6');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', '締めた期間を直す');
+    box.append(h('div', 'font-size:18px;font-weight:700', 'この期間は、締めて鍵がかかっています'), h('div', 'margin:8px 0', '直す理由を書くと、保存できます。理由と、直した人の名前と、直した時刻が残ります。'), h('div', 'font-size:14px;color:#475569;background:#F1F5F9;border-radius:8px;padding:8px 10px;max-height:140px;overflow:auto', '変わるところ：' + (detail || '')));
+    var ta = h('textarea', 'width:100%;box-sizing:border-box;margin-top:12px;font-size:16px;padding:9px 10px;border:1px solid #CBD5E1;border-radius:8px;min-height:76px');
+    ta.placeholder = '例　本人から紙で連絡があり、退勤の時刻がちがっていた';
+    ta.setAttribute('aria-label', '直す理由');
+    var row = h('div', 'display:flex;gap:10px;justify-content:flex-end;margin-top:14px'),
+      no = h('button', 'padding:10px 18px;border:1px solid #CBD5E1;border-radius:8px;background:#fff;font-size:15px;cursor:pointer', 'やめる'),
+      ok = h('button', 'padding:10px 22px;border:none;border-radius:8px;background:#185FA5;color:#fff;font-size:15px;font-weight:700;cursor:pointer', '理由を残して保存');
+    var sync = () => {
+        ok.disabled = !ta.value.trim();
+        ok.style.opacity = ok.disabled ? .45 : 1;
+      },
+      end = v => {
+        bg.remove();
+        done(v);
+      };
+    ta.oninput = sync;
+    sync();
+    no.onclick = () => end(null);
+    ok.onclick = () => end(ta.value.trim());
+    row.append(no, ok);
+    box.append(ta, h('div', 'font-size:13px;color:#64748B;margin-top:6px', '心当たりがない日が出ているときは「やめる」を押して、画面を読み込み直してください。'), row);
+    bg.append(box);
+    document.body.append(bg);
+    ta.focus();
+  });
+}
+async function closedDetail(r) {
+  try {
+    var j = await r.clone().json();
+    return j && j.message === 'closed_period' ? j.details || '　' : null;
+  } catch (_) {
+    return null;
+  }
+}
 var SB = {
   async signIn(id, password) {
     try {
@@ -3447,10 +3493,13 @@ var SB = {
     return false;
   },
   async set(table, data) {
+    var _this = this;
     var u = APP_UNIT || 'main';
     var rid = this._rowId(table);
     var clinic = table === 'shift_data' && CLINIC_MODE;
     var wait = ms => new Promise(res => setTimeout(res, ms));
+    var reason = '';
+    this.stopped = false;
     var _loop3 = async function () {
         try {
           var all = {};
@@ -3553,7 +3602,10 @@ var SB = {
               'Prefer': 'return=representation'
             },
             body: JSON.stringify({
-              data: all,
+              data: reason ? {
+                ...all,
+                changeReason: reason
+              } : all,
               updated_at: new Date().toISOString()
             })
           }, 30000);
@@ -3562,6 +3614,19 @@ var SB = {
             return {
               v: false
             };
+          }
+          if (!r.ok && !reason) {
+            var d = await closedDetail(r);
+            if (d != null) {
+              reason = await askFixReason(d);
+              if (!reason) {
+                _this.stopped = true;
+                return {
+                  v: false
+                };
+              }
+              return 0;
+            }
           }
           if (!r.ok) {
             await wait(400);
@@ -11390,7 +11455,7 @@ function App() {
         setPublishedAt(shiftUpdatedAt);
         setShiftHistory(hist);
         alert('スタッフへ公開しました。\n（作成: ' + fmtStamp(shiftUpdatedAt) + '）\n公開時点スナップショットを保存しました。\n保存名: ' + currentArchive.archiveName);
-      } else alert('公開（クラウド保存）に失敗しました。\n\nデータ量: 約' + kb + 'KB（うち履歴 約' + histKb + 'KB）\n通信が不安定か、時間内に送信し切れなかった可能性があります。' + (histKb > 1200 ? '\n\n★履歴が大きくなっています。「📦 履歴を整理」でパソコンに保存してからクラウドを軽くすると、公開が通りやすくなります。' : '') + '\n\nもう一度お試しください。');
+      } else if (SB.stopped) alert('公開をやめました。締めた期間の変更は、保存していません。\n画面を読み込み直すと、公開中のシフトにもどります。');else alert('公開（クラウド保存）に失敗しました。\n\nデータ量: 約' + kb + 'KB（うち履歴 約' + histKb + 'KB）\n通信が不安定か、時間内に送信し切れなかった可能性があります。' + (histKb > 1200 ? '\n\n★履歴が大きくなっています。「📦 履歴を整理」でパソコンに保存してからクラウドを軽くすると、公開が通りやすくなります。' : '') + '\n\nもう一度お試しください。');
     } catch (e) {
       alert('公開（クラウド保存）に失敗しました：' + (e && e.name === 'AbortError' ? '通信がタイムアウトしました（回線が遅いか、データが大きすぎる可能性）。' : e && e.message || e) + '\nもう一度お試しください。');
     }
@@ -33164,7 +33229,7 @@ async function tcRead(q) {
 }
 async function tcSave(rows) {
   var at = new Date().toISOString();
-  var r = await sbFetch(tcUrl('?on_conflict=id'), {
+  var send = reason => sbFetch(tcUrl('?on_conflict=id'), {
     method: 'POST',
     headers: tcHeaders({
       'Content-Type': 'application/json',
@@ -33172,9 +33237,22 @@ async function tcSave(rows) {
     }),
     body: JSON.stringify(rows.map(x => ({
       ...x,
+      data: reason ? {
+        ...x.data,
+        changeReason: reason
+      } : x.data,
       updated_at: at
     })))
   });
+  var r = await send('');
+  if (!r.ok) {
+    var d = await closedDetail(r);
+    if (d != null) {
+      var reason = await askFixReason(d);
+      if (!reason) throw new Error('やめました。保存していません。');
+      r = await send(reason);
+    }
+  }
   if (!r.ok) throw new Error('保存できませんでした（' + r.status + '）');
   if ((await r.json()).length !== rows.length) throw new Error('保存できませんでした。ログインし直してください。');
 }
@@ -33604,6 +33682,319 @@ function PunchEdit({
       cursor: 'pointer'
     }
   }, busy ? '保存中…' : '保存'))));
+}
+var LOG_WORD = {
+  in: '出勤',
+  out: '退勤',
+  in2: '中抜けのあとの出勤',
+  out2: '中抜けのあとの退勤',
+  mark: 'この日の扱い',
+  leave: '有休の時間',
+  inReason: '出勤の理由',
+  outReason: '退勤の理由',
+  slots: '枠',
+  off: '休み',
+  time: '個別の時刻',
+  paid: '有休の台帳'
+};
+var LOG_OFF = {
+  off: '休み',
+  paid: '有休',
+  paid_am: '午前有休',
+  paid_pm: '午後有休',
+  full: '1日',
+  am: '午前',
+  pm: '午後'
+};
+function logChange(x) {
+  var say = (k, v) => v == null || v === '' ? 'なし' : k === 'time' ? [[v.in, v.out], [v.in2, v.out2]].filter(a => a[0] || a[1]).map(a => (a[0] || '') + '〜' + (a[1] || '')).join('、') : k === 'mark' ? TC.MARKS[v] || v : LOG_OFF[v] || String(v);
+  var b = x.before || {},
+    a = x.after || {};
+  return Object.keys(LOG_WORD).filter(k => JSON.stringify(b[k]) !== JSON.stringify(a[k])).flatMap(k => k === 'slots' ? [['はずした枠', (b[k] || []).filter(v => !(a[k] || []).includes(v))], ['足した枠', (a[k] || []).filter(v => !(b[k] || []).includes(v))]].filter(z => z[1].length).map(z => z[0] + '：' + z[1].join('、')) : [LOG_WORD[k] + '：' + say(k, b[k]) + ' → ' + say(k, a[k])]);
+}
+function CloseLock({
+  per,
+  rows,
+  ready,
+  today,
+  fixN,
+  tick
+}) {
+  var [st, setSt] = useState(null),
+    [busy, setBusy] = useState(false),
+    [err, setErr] = useState(''),
+    [all, setAll] = useState(false),
+    [diff, setDiff] = useState(false);
+  var get = async q => {
+    var r = await sbFetch(SUPABASE_URL + '/rest/v1/' + q, {
+      cache: 'no-store',
+      headers: tcHeaders()
+    });
+    if (!r.ok) throw new Error(String(r.status));
+    return r.json();
+  };
+  var load = async () => {
+    var [c, l] = await Promise.all([get('closed_periods?select=*&opened_at=is.null&d_from=eq.' + per.from), get('change_log?select=*&order=n.desc&limit=1000&day=gte.' + per.from + '&day=lte.' + per.to)]);
+    return {
+      for: per.from,
+      lock: c[0] || null,
+      log: l
+    };
+  };
+  useEffect(() => {
+    var alive = true;
+    setErr('');
+    setDiff(false);
+    load().then(x => alive && setSt(x)).catch(() => alive && setSt({
+      for: per.from,
+      off: true
+    }));
+    return () => {
+      alive = false;
+    };
+  }, [per.from, tick]);
+  if (!st || st.for !== per.from) return null;
+  var card = {
+      background: '#fff',
+      border: '1px solid #E2E8F0',
+      borderRadius: 12,
+      padding: 16,
+      marginBottom: 16
+    },
+    btn = {
+      padding: '9px 16px',
+      border: '1px solid #185FA5',
+      borderRadius: 8,
+      background: '#fff',
+      color: '#185FA5',
+      fontWeight: 700,
+      fontSize: 14,
+      cursor: 'pointer'
+    };
+  if (st.off) return React.createElement("div", {
+    style: {
+      ...card,
+      fontSize: 14,
+      color: '#92400E'
+    }
+  }, "鍵と、直した記録を読み込めませんでした。画面を読み込み直してください。");
+  var call = async (f, body) => {
+    setBusy(true);
+    setErr('');
+    try {
+      var r = await sbFetch(SUPABASE_URL + '/rest/v1/rpc/' + f, {
+        method: 'POST',
+        headers: tcHeaders({
+          'Content-Type': 'application/json'
+        }),
+        body: JSON.stringify(body)
+      });
+      if (!r.ok) throw new Error();
+      setSt(await load());
+    } catch (e) {
+      setErr('できませんでした。画面を読み込み直して、もう一度押してください。');
+    }
+    setBusy(false);
+  };
+  var now = rows.map(r => TC.taxRow(r, '')),
+    close = () => {
+      if (window.confirm(per.from.slice(5).replace('-', '/') + '〜' + per.to.slice(5).replace('-', '/') + ' に鍵をかけます。\n' + (fixN ? '直すところが' + fixN + '件残っています。\n' : '') + 'このあと打刻やシフトを直すには、理由を書く必要があります。\n税理士事務所に出したあとに押してください。')) call('close_period', {
+        p_from: per.from,
+        p_to: per.to,
+        p_sheet: now
+      });
+    };
+  var open = async () => {
+    var reason = window.prompt('鍵をはずす理由を書いてください。\n（1か所だけ直すときは、鍵をはずさなくても、理由を書けば直せます）');
+    if (reason && reason.trim()) call('open_period', {
+      p_from: per.from,
+      p_reason: reason.trim()
+    });
+  };
+  var t = x => {
+      var d = new Date(x);
+      return d.getMonth() + 1 + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+    },
+    md = d => +d.slice(5, 7) + '/' + +d.slice(8);
+  var H = TC.HEADER,
+    old = st.lock && st.lock.sheet || [],
+    key = x => x[0] || x[1],
+    ch = !st.lock || !ready ? [] : [...now.filter(x => !old.some(o => key(o) === key(x))).map(x => x[1] + '：いまの表だけにいます'), ...old.flatMap(o => {
+      var x = now.find(y => key(y) === key(o));
+      return x ? o.map((v, i) => i > 2 && String(v ?? '') !== String(x[i] ?? '') ? o[1] + '：' + H[i] + ' ' + (v === '' || v == null ? 'なし' : v) + ' → ' + (x[i] === '' || x[i] == null ? 'なし' : x[i]) : null).filter(Boolean) : [o[1] + '：いまの表にいません'];
+    })];
+  var log = st.log.filter(x => all || x.locked),
+    before = st.log.filter(x => !x.locked).length,
+    c = {
+      padding: '8px 10px',
+      fontSize: 14,
+      borderBottom: '1px solid #E2E8F0',
+      textAlign: 'left',
+      verticalAlign: 'top'
+    };
+  return React.createElement(React.Fragment, null, React.createElement("div", {
+    style: {
+      ...card,
+      ...(st.lock ? {
+        background: '#F0FDF4',
+        borderColor: '#BBF7D0'
+      } : {})
+    }
+  }, React.createElement("div", {
+    style: {
+      fontSize: 17,
+      fontWeight: 700
+    }
+  }, "4. 提出したら、鍵をかける"), st.lock ? React.createElement(React.Fragment, null, React.createElement("div", {
+    style: {
+      fontSize: 15,
+      margin: '6px 0 10px'
+    }
+  }, "🔒 鍵がかかっています（", t(st.lock.closed_at), "\u3000", st.lock.closed_name, "）。直すときは、理由を書くと保存できます。"), ch.length > 0 ? React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#92400E',
+      marginBottom: 10
+    }
+  }, "締めたあとに、表の数字が", ch.length, "か所変わっています。税理士事務所への連絡が要るか、確かめてください。", React.createElement("button", {
+    onClick: () => setDiff(!diff),
+    style: {
+      ...btn,
+      fontSize: 13,
+      padding: '4px 10px',
+      marginLeft: 8
+    }
+  }, diff ? '閉じる' : '見る'), diff && React.createElement("ul", {
+    style: {
+      margin: '8px 0 0',
+      paddingLeft: 20
+    }
+  }, ch.map((x, i) => React.createElement("li", {
+    key: i
+  }, x)))) : ready && React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#166534',
+      marginBottom: 10
+    }
+  }, "表の数字は、締めたときのままです。"), React.createElement("button", {
+    onClick: open,
+    disabled: busy,
+    style: {
+      ...btn,
+      fontSize: 13,
+      padding: '6px 12px',
+      color: '#475569',
+      borderColor: '#CBD5E1'
+    }
+  }, "鍵をはずす")) : per.to >= today ? React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#64748B',
+      marginTop: 4
+    }
+  }, "この期間が終わると、ここで鍵をかけられます。") : React.createElement(React.Fragment, null, React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#64748B',
+      margin: '4px 0 12px'
+    }
+  }, "税理士事務所に出したあとで押してください。この期間の打刻とシフトは、理由を書かないと直せなくなります。"), React.createElement("button", {
+    onClick: close,
+    disabled: busy || !ready,
+    style: {
+      ...btn,
+      fontSize: 16,
+      padding: '12px 24px'
+    }
+  }, busy ? 'かけています…' : '🔒 この期間に鍵をかける')), err && React.createElement("div", {
+    role: "alert",
+    style: {
+      color: '#991B1B',
+      fontSize: 14,
+      marginTop: 8
+    }
+  }, err)), React.createElement("div", {
+    style: {
+      ...card,
+      overflowX: 'auto'
+    }
+  }, React.createElement("div", {
+    style: {
+      fontSize: 17,
+      fontWeight: 700
+    }
+  }, "直した記録"), React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#64748B',
+      margin: '4px 0 8px'
+    }
+  }, "だれが、いつ、何を、なぜ直したかが残ります。この記録は、管理者も消したり書きかえたりできません。"), React.createElement("label", {
+    style: {
+      fontSize: 14,
+      display: 'inline-flex',
+      gap: 6,
+      alignItems: 'center',
+      cursor: 'pointer'
+    }
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: all,
+    onChange: e => setAll(e.target.checked)
+  }), "鍵をかける前に直したものも見る（", before, "件）"), log.length ? React.createElement("table", {
+    style: {
+      borderCollapse: 'collapse',
+      width: '100%',
+      marginTop: 8
+    }
+  }, React.createElement("thead", null, React.createElement("tr", null, ['直した時刻', '直した人', 'どの日', 'だれの', '何を', '理由'].map(h => React.createElement("th", {
+    key: h,
+    style: {
+      ...c,
+      fontSize: 13,
+      color: '#475569',
+      borderBottom: '2px solid #CBD5E1',
+      whiteSpace: 'nowrap'
+    }
+  }, h)))), React.createElement("tbody", null, log.map(x => {
+    var ev = x.kind.startsWith('鍵');
+    return React.createElement("tr", {
+      key: x.n
+    }, React.createElement("td", {
+      style: {
+        ...c,
+        whiteSpace: 'nowrap'
+      }
+    }, t(x.at)), React.createElement("td", {
+      style: {
+        ...c,
+        whiteSpace: 'nowrap'
+      }
+    }, x.who_name), React.createElement("td", {
+      style: {
+        ...c,
+        whiteSpace: 'nowrap'
+      }
+    }, ev ? '期間全体' : md(x.day) + (x.locked ? ' 🔒' : '')), React.createElement("td", {
+      style: {
+        ...c,
+        whiteSpace: 'nowrap'
+      }
+    }, ev ? '' : x.person_name || x.person), React.createElement("td", {
+      style: c
+    }, ev ? x.kind : React.createElement(React.Fragment, null, React.createElement("b", null, x.kind), logChange(x).map((y, i) => React.createElement("div", {
+      key: i
+    }, y)))), React.createElement("td", {
+      style: c
+    }, x.reason || '—'));
+  }))) : React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#475569',
+      marginTop: 8
+    }
+  }, all ? 'まだありません。' : '締めたあとに直したものは、ありません。')));
 }
 function MonthClose() {
   var today = TC.ymd(new Date()),
@@ -34144,7 +34535,14 @@ function MonthClose() {
       fontSize: 16,
       padding: '12px 24px'
     }
-  }, busy ? '作っています…' : 'Excelを作る'))), calc.skipped.length > 0 && React.createElement("div", {
+  }, busy ? '作っています…' : 'Excelを作る'))), React.createElement(CloseLock, {
+    per: per,
+    rows: calc.rows,
+    ready: ready,
+    today: today,
+    fixN: fix.length,
+    tick: st
+  }), calc.skipped.length > 0 && React.createElement("div", {
     style: {
       fontSize: 14,
       color: '#475569'
