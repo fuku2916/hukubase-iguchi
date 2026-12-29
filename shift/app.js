@@ -6829,7 +6829,7 @@ function StaffStatusSection({
       ...addForm,
       staff_code: e.target.value.replace(/[^0-9]/g, '').slice(0, 7)
     }),
-    placeholder: "例: 0001167",
+    placeholder: "例: 0009001",
     style: {
       ...inp,
       width: 110,
@@ -26177,7 +26177,7 @@ ${bodyHtml}
       ...addF,
       code: e.target.value.replace(/[^0-9]/g, '').slice(0, 7)
     }),
-    placeholder: "例: 0001234",
+    placeholder: "例: 0009002",
     style: {
       padding: '5px 9px',
       border: K.bd2,
@@ -26520,7 +26520,7 @@ ${bodyHtml}
         code: v
       });
     },
-    placeholder: "例: 0001234",
+    placeholder: "例: 0009002",
     style: {
       padding: '5px 9px',
       border: K.bd2,
@@ -33983,7 +33983,7 @@ function MonthClose() {
       padding: '5px 12px',
       margin: '0 6px 6px 0'
     }
-  }, p.name, "を戻す")))), edit && React.createElement(PunchEdit, {
+  }, p.name, "を戻す")))), React.createElement(PastTables, null), edit && React.createElement(PunchEdit, {
     person: edit.person,
     date: edit.row.d,
     rec: edit.row.rec,
@@ -33991,6 +33991,128 @@ function MonthClose() {
     onClose: () => setEdit(null),
     onSave: v => savePunch(edit.row, edit.person, v)
   }));
+}
+function PastTables() {
+  var [list, setList] = useState(null),
+    [cur, setCur] = useState(null),
+    [err, setErr] = useState('');
+  useEffect(() => {
+    var alive = true;
+    tcRead('?select=id,title:data->>title&id=like.past_*').then(l => alive && setList(l)).catch(() => alive && setErr('以前の記録を読み込めませんでした。'));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  var show = id => {
+    setErr('');
+    if (!id) return setCur(null);
+    tcRead('?select=id,data&id=eq.' + encodeURIComponent(id)).then(x => setCur(x[0] || null)).catch(() => setErr('以前の記録を読み込めませんでした。'));
+  };
+  if (err && !list) return React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#991B1B'
+    }
+  }, err);
+  if (!list || !list.length) return null;
+  var d = cur && cur.data || {},
+    cell = {
+      padding: '7px 10px',
+      fontSize: 14,
+      borderBottom: '1px solid #E2E8F0',
+      whiteSpace: 'nowrap',
+      textAlign: 'left'
+    };
+  var save = async () => {
+    try {
+      var X = await loadXlsx(),
+        wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([d.header || [], ...(d.rows || [])]), '勤務データ');
+      X.writeFile(wb, (d.title || '以前の記録') + '.xlsx');
+    } catch (e) {
+      setErr(e.message || 'できませんでした。');
+    }
+  };
+  return React.createElement("div", {
+    style: {
+      background: '#fff',
+      border: '1px solid #E2E8F0',
+      borderRadius: 12,
+      padding: 16,
+      marginTop: 16,
+      overflowX: 'auto'
+    }
+  }, React.createElement("div", {
+    style: {
+      fontSize: 17,
+      fontWeight: 700,
+      marginBottom: 8
+    }
+  }, "以前の記録"), React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 10,
+      flexWrap: 'wrap',
+      alignItems: 'center'
+    }
+  }, React.createElement("select", {
+    "aria-label": "以前の記録を選ぶ",
+    value: cur ? cur.id : '',
+    onChange: e => show(e.target.value),
+    style: {
+      fontSize: 15,
+      padding: '9px 10px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      background: '#fff'
+    }
+  }, React.createElement("option", {
+    value: ""
+  }, "選んでください"), list.map(x => React.createElement("option", {
+    key: x.id,
+    value: x.id
+  }, x.title || x.id))), cur && React.createElement("button", {
+    onClick: save,
+    style: {
+      padding: '9px 16px',
+      border: '1px solid #185FA5',
+      borderRadius: 8,
+      background: '#fff',
+      color: '#185FA5',
+      fontWeight: 700,
+      fontSize: 14,
+      cursor: 'pointer'
+    }
+  }, "Excelで保存"), cur && React.createElement("span", {
+    style: {
+      fontSize: 14,
+      color: '#64748B'
+    }
+  }, (d.rows || []).length, "人")), err && React.createElement("div", {
+    role: "alert",
+    style: {
+      fontSize: 14,
+      color: '#991B1B',
+      marginTop: 8
+    }
+  }, err), cur && React.createElement("table", {
+    style: {
+      borderCollapse: 'collapse',
+      marginTop: 12
+    }
+  }, React.createElement("thead", null, React.createElement("tr", null, (d.header || []).map((h, i) => React.createElement("th", {
+    key: i,
+    style: {
+      ...cell,
+      fontSize: 13,
+      color: '#475569'
+    }
+  }, h)))), React.createElement("tbody", null, (d.rows || []).map((x, i) => React.createElement("tr", {
+    key: i
+  }, x.map((c, k) => React.createElement("td", {
+    key: k,
+    style: cell
+  }, c)))))));
 }
 async function punchRpc(name, body) {
   var r = await sbFetch(SUPABASE_URL + '/rest/v1/rpc/' + name, {
@@ -34302,7 +34424,7 @@ function TodayPunches({
         s = TC.planStart(pl, p.unit),
         i = TC.toMin(r.in),
         last = r.in2 ? r.out2 : r.out;
-      var st = !r.in && !r.out ? s != null && at > s + 5 ? 'まだ打刻がありません' : 'これから' : !r.in ? '出勤の打刻がありません' : !last ? '出勤中' : '退勤';
+      var st = !r.in && !r.out ? pl && pl.noSurg ? '手術なし' : s != null && at > s + 5 ? 'まだ打刻がありません' : 'これから' : !r.in ? '出勤の打刻がありません' : !last ? '出勤中' : '退勤';
       return {
         p,
         r,
