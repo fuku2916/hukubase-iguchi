@@ -34114,7 +34114,23 @@ function PunchDevices() {
       fontSize: 15,
       lineHeight: 1.9
     }
-  }, React.createElement("li", null, "iPadのSafariで ", React.createElement("a", {
+  }, React.createElement("li", null, "iPadのカメラをこのQRコードに向け、出てきたリンクを押します。Safariで打刻の画面が開きます。", React.createElement("div", null, React.createElement("img", {
+    src: "punch/qr.svg",
+    alt: "打刻画面のQRコード",
+    width: "200",
+    height: "200",
+    style: {
+      display: 'block',
+      margin: '8px 0',
+      border: '1px solid #E2E8F0',
+      borderRadius: 8
+    }
+  })), React.createElement("span", {
+    style: {
+      fontSize: 13,
+      color: '#64748B'
+    }
+  }, "QRコードが使えないとき： ", React.createElement("a", {
     href: url,
     target: "_blank",
     rel: "noopener",
@@ -34122,7 +34138,7 @@ function PunchDevices() {
       color: '#185FA5',
       overflowWrap: 'anywhere'
     }
-  }, url), " を開きます。"), React.createElement("li", null, "共有ボタンから「ホーム画面に追加」を押し、できた「打刻」のアイコンから開きます。"), React.createElement("li", null, "下で番号を作り、iPadに入れます。")), code && (list || []).length > code.n ? React.createElement("div", {
+  }, url))), React.createElement("li", null, "共有ボタンから「ホーム画面に追加」を押し、できた「打刻」のアイコンから開きます。"), React.createElement("li", null, "下で番号を作り、iPadに入れます。")), code && (list || []).length > code.n ? React.createElement("div", {
     role: "status",
     style: {
       fontSize: 17,
