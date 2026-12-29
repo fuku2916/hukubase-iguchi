@@ -3519,6 +3519,14 @@ var SB = {
               if (exU.paidLeave !== undefined) unitData.paidLeave = exU.paidLeave;
               unitData.staffMasterUpdatedAt = exTs;
             }
+            if (exU.surgeryFlags || unitData.surgeryFlags) {
+              var old = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10),
+                f = {
+                  ...(exU.surgeryFlags || {}),
+                  ...(unitData.surgeryFlags || {})
+                };
+              unitData.surgeryFlags = Object.fromEntries(Object.entries(f).filter(([d]) => d >= old));
+            }
             all.shared = shared;
             all[u] = unitData;
           } else {
@@ -33115,6 +33123,14 @@ async function tcSave(rows) {
   if ((await r.json()).length !== rows.length) throw new Error('保存できませんでした。ログインし直してください。');
 }
 function tcPeopleAndPlans(all, from, to) {
+  var flags = {},
+    cal = {};
+  ['nurse', 'clerk', 'doctor'].forEach(k => Object.entries((all && all[k] || {}).surgeryFlags || {}).forEach(([d, v]) => {
+    flags[d] = {
+      ...flags[d],
+      ...v
+    };
+  }));
   var people = [],
     plans = {},
     leaves = {},
@@ -33157,11 +33173,20 @@ function tcPeopleAndPlans(all, from, to) {
         granted: pl ? Number(pl.granted || 0) : null
       });
       if (pl) {
-        taken[key] = {};
+        taken[key] = taken[key] || {};
         Object.keys(hist).forEach(d => {
           taken[key][d] = hist[d] === 'paid' ? 1 : 0.5;
         });
       }
+      Object.entries(u.tmps || {}).forEach(([d, m]) => {
+        var t = m && m[String(s.id)],
+          n = t && {
+            paid: 1,
+            paid_am: .5,
+            paid_pm: .5
+          }[t.type];
+        if (n) (cal[key] = cal[key] || {})[d] = n;
+      });
       if (code && !first) byCode[code] = key;
       if (!first) {
         plans[key] = {};
@@ -33176,16 +33201,20 @@ function tcPeopleAndPlans(all, from, to) {
           da = (u.asgn || {})[dk] || {},
           ex = (u.manualExclusions || {})[dk] || {};
         var on = (sl, id) => (da[sl.id] || []).includes(id) && !(ex[sl.id] || []).includes(id);
-        var whole = list.filter(sl => on(sl, s.id)).map(sl => ({
-            sl,
-            r: slotRangeMin(sl)
-          })).filter(x => x.r && x.r.s != null && x.r.e != null).sort((a, b) => a.r.s - b.r.s),
+        var whole = list.filter(sl => on(sl, s.id)).map(o => {
+            var sl = slotWithCalendarStart(o, dk, flags);
+            return {
+              sl,
+              r: slotRangeMin(sl),
+              o: (slotRangeMin(o) || {}).s
+            };
+          }).filter(x => x.r && x.r.s != null && x.r.e != null).sort((a, b) => a.r.s - b.r.s),
           mine = whole.filter(x => !(type && halfLeaveCoversSlot(type, x.sl)));
         var own = (times[dk] || {})[String(s.id)] || {},
           outOwn = hmToMin(own.out2 || own.out),
           ownIn = hmToMin(own.in),
           isSurg = sl => sl.type === 'surg' || String(sl.label || '').includes('手術');
-        var first = whole.length ? ownIn != null ? ownIn : Math.min(...whole.map(x => x.r.s - (isSurg(x.sl) ? 30 : 15))) : null;
+        var first = whole.length ? ownIn != null ? ownIn : Math.min(...whole.map(x => x.o - (isSurg(x.sl) ? 30 : 15))) : null;
         if (first != null) (starts[dk] = starts[dk] || []).push([doc ? 'doctor' : unit, first]);
         var mc = {
           ...(all && all.shared || {}).manualClosedDays,
@@ -33197,8 +33226,14 @@ function tcPeopleAndPlans(all, from, to) {
         if (type === 'paid_am' && inOwn != null && inOwn < 720) inOwn = hmToMin(own.in2);
         var has = id => mine.some(x => (x.sl.baseSlotId || x.sl.id) === id),
           end = has('am_surg') && has('pm_surg') ? 930 : Math.max(...mine.map(x => x.r.e));
+        var noSurg = !!flags[dk] && mine.every(x => {
+          var h = surgeryPeriodForSlot(x.sl);
+          return h && !flags[dk][h];
+        });
+        var byPlan = Math.min(...mine.map(x => x.o - (isSurg(x.sl) ? 30 : 15)));
         var now = {
-            start: inOwn,
+            noSurg,
+            start: inOwn != null ? inOwn : mine.some(x => x.o !== x.r.s) ? byPlan : null,
             own: inOwn != null,
             slotStart: mine[0].r.s,
             surg: isSurg(mine[0].sl),
@@ -33211,11 +33246,15 @@ function tcPeopleAndPlans(all, from, to) {
           at = x => x.own ? x.start : x.slotStart;
         plans[key][dk] = was ? {
           ...(at(was) <= at(now) ? was : now),
-          end: Math.max(was.end, now.end)
+          end: Math.max(was.end, now.end),
+          noSurg: was.noSurg && noSurg
         } : now;
       });
     });
   });
+  Object.keys(taken).forEach(k => Object.entries(cal[k] || {}).forEach(([d, n]) => {
+    taken[k][d] = Math.max(taken[k][d] || 0, n);
+  }));
   var inactive = code => d => {
     var r = (code && status[code] || []).find(x => x && x.status !== '在職' && x.from && x.from <= d && d <= (x.to || '9999-12-31'));
     return r ? r.status : null;

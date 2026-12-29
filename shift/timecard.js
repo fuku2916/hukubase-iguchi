@@ -5,12 +5,14 @@
     MARGIN_SURG = 30;
   const MARKS = {
     train: '電車の遅延（遅刻に数えない）',
+    gap: '予定と出勤の時刻がずれた（遅刻に数えない）',
     noearly: '早退に数えない',
     bereave: '忌引き',
     noabs: '欠勤に数えない（手術なし・交代など）'
   };
   const CLINIC_CHANGE = '出勤時間がクリニックの都合で変更されたため';
-  const lateOk = rec => !!rec && (rec.mark === 'train' || String((rec.inReason || {}).label || '').includes(CLINIC_CHANGE));
+  const EXCUSES = [CLINIC_CHANGE, '予定シフトと実際の出勤時刻がずれたため', '手術の開始が早まり、急に早く来るよう頼まれたため'];
+  const lateOk = rec => !!rec && (rec.mark === 'train' || rec.mark === 'gap' || EXCUSES.some(x => String((rec.inReason || {}).label || '').includes(x)));
   const reasonText = rec => [['inReason', '出勤'], ['outReason', '退勤']].map(([k, w]) => {
     const r = rec && rec[k];
     return r && r.label ? w + 'の理由：' + r.label + (r.text ? '（' + r.text + '）' : '') : '';
@@ -178,11 +180,11 @@
         paid: '有給',
         off: '休み'
       }[lv] || '半日有給';else if (!any && inactive(d)) row.status = inactive(d);else if (!any && p && d < today) {
-        if (mark === 'noabs') row.status = '欠勤なし';else {
+        if (mark === 'noabs') row.status = '欠勤なし';else if (p.noSurg) row.status = '手術なし';else {
           row.status = '欠勤';
           r.absent++;
         }
-      } else if (!any && p) row.status = '予定';
+      } else if (!any && p) row.status = p.noSurg ? '手術なし' : '予定';
       if (['打刻もれ', '時刻を確認', '欠勤'].includes(row.status)) r.fix.push(row);
       if (any || p || lv || mark) r.list.push(row);
     }
