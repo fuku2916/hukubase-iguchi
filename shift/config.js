@@ -1,4 +1,4 @@
-window.SHIFT_BUILD="i4";
+window.SHIFT_BUILD="i5";
 window.SHIFT_CONFIG={
  "orgId": "fukumimi",
  "orgName": "福耳会",
@@ -23,5 +23,7 @@ window.SHIFT_CONFIG={
  "clinicOfficialNames": {
   "iguchi": "耳鼻咽喉科いぐちクリニック"
  },
- "defaultPayrollClinic": "iguchi"
+ "defaultPayrollClinic": "iguchi",
+ "taxGroupName": "いぐちクリニック",
+ "taxFileName": "いぐちクリニック"
 };

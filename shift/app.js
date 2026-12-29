@@ -33114,7 +33114,8 @@ function tcPeopleAndPlans(all, from, to) {
   var people = [],
     plans = {},
     leaves = {},
-    used = {},
+    taken = {},
+    status = {},
     starts = {},
     days = TC.eachDay(from, to),
     hol = {};
@@ -33122,33 +33123,46 @@ function tcPeopleAndPlans(all, from, to) {
     var y = +d.slice(0, 4);
     if (!hol[y]) hol[y] = getJapaneseHolidays(y) || {};
   });
-  ['doctor', 'nurse', 'clerk'].forEach(unit => {
-    var u = all && all[unit] || {},
-      times = (unit === 'clerk' ? u.clerkTimes : u.dayTimes) || {};
+  var byCode = {};
+  Object.assign(status, (all && all.shared || {}).staffStatus || {});
+  ['nurse', 'clerk', 'doctor'].forEach(unit => {
+    var u = all && all[unit] || {};
+    Object.assign(status, u.staffStatus || {});
+    var times = (unit === 'clerk' ? u.clerkTimes : u.dayTimes) || {};
     var vers = (u.slotSchedule || []).filter(v => v && v.slots).sort((a, b) => String(a.effectiveFrom || '') < String(b.effectiveFrom || '') ? 1 : -1);
     (u.staff || []).forEach(s => {
-      var key = unit + '_' + s.id,
+      var code = String(s.code || ''),
+        first = code && byCode[code],
+        key = first || unit + '_' + s.id,
         doc = unit === 'doctor' || isDoctorStaff(s),
         pl = (u.paidLeave || {})[s.id];
       var emp = s.cond && s.cond.emp || parseEmploymentType(s.notes) || 'parttime',
         hist = {};
       (pl && pl.history || []).forEach(h => {
-        if (h && h.dk) hist[h.dk] = h.unit === 'full' ? 'paid' : 'paid_' + h.unit;
+        if (h && h.dk) hist[h.dk] = !h.unit || h.unit === 'full' ? 'paid' : 'paid_' + h.unit;
       });
-      people.push({
+      if (!first) people.push({
         key,
         id: s.id,
         unit: doc ? 'doctor' : unit,
         sheet: unit,
-        code: String(s.code || ''),
+        code,
         name: s.fullName || s.name,
         emp,
         noJudge: doc || !!(s.cond && s.cond.noLateEarly),
-        granted: pl && pl.granted ? Number(pl.granted) : null
+        granted: pl ? Number(pl.granted || 0) : null
       });
-      used[key] = Object.values(hist).reduce((t, k) => t + (k === 'paid' ? 1 : 0.5), 0);
-      plans[key] = {};
-      leaves[key] = {};
+      if (pl) {
+        taken[key] = {};
+        Object.keys(hist).forEach(d => {
+          taken[key][d] = hist[d] === 'paid' ? 1 : 0.5;
+        });
+      }
+      if (code && !first) byCode[code] = key;
+      if (!first) {
+        plans[key] = {};
+        leaves[key] = {};
+      }
       days.forEach(dk => {
         var dow = new Date(dk + 'T00:00').getDay(),
           t = ((u.tmps || {})[dk] || {})[String(s.id)],
@@ -33168,32 +33182,36 @@ function tcPeopleAndPlans(all, from, to) {
         var own = (times[dk] || {})[String(s.id)] || {},
           inOwn = hmToMin(own.in),
           outOwn = hmToMin(own.out2 || own.out);
-        var cs = own.noCond ? null : staffStartMin(s, dow),
-          ce = own.noCond ? null : staffEndMin(s, dow);
-        var end = Math.max(...mine.map(x => x.r.e));
-        if (ce != null) end = Math.min(end, ce);
-        var surg = mine.filter(x => x.sl.type === 'surg'),
-          other = h => h.some(x => (da[x.sl.id] || []).some(id => id !== s.id && on(x.sl, id)));
-        var am = surg.filter(x => x.r.s < 720),
-          pm = surg.filter(x => x.r.s >= 720);
-        if (!doc && !own.noCond && am.length && pm.length && !(other(am) && other(pm))) end = Math.min(end, 930);
-        plans[key][dk] = {
-          start: inOwn != null ? inOwn : cs,
-          own: inOwn != null,
-          slotStart: mine[0].r.s,
-          surg: mine[0].sl.type === 'surg',
-          end: outOwn != null ? outOwn : end
-        };
+        var has = id => mine.some(x => (x.sl.baseSlotId || x.sl.id) === id),
+          end = has('am_surg') && has('pm_surg') ? 930 : Math.max(...mine.map(x => x.r.e));
+        var now = {
+            start: inOwn,
+            own: inOwn != null,
+            slotStart: mine[0].r.s,
+            surg: mine[0].sl.type === 'surg' || String(mine[0].sl.label || '').includes('手術'),
+            end: outOwn != null ? outOwn : end
+          },
+          was = plans[key][dk],
+          at = x => x.own ? x.start : x.slotStart;
+        plans[key][dk] = was ? {
+          ...(at(was) <= at(now) ? was : now),
+          end: Math.max(was.end, now.end)
+        } : now;
         var st = TC.planStart(plans[key][dk], doc ? 'doctor' : unit);
         (starts[dk] = starts[dk] || []).push([doc ? 'doctor' : unit, st]);
       });
     });
   });
+  var inactive = code => d => {
+    var r = (code && status[code] || []).find(x => x && x.status !== '在職' && x.from && x.from <= d && d <= (x.to || '9999-12-31'));
+    return r ? r.status : null;
+  };
   return {
     people,
     plans,
     leaves,
-    used,
+    taken,
+    inactive,
     startsOn: (d, unit) => (starts[d] || []).filter(x => !unit || x[0] === unit).map(x => x[1])
   };
 }
@@ -33426,11 +33444,12 @@ function MonthClose() {
       recs: st.recs[p.key],
       plan: base.plans[p.key],
       leave: base.leaves[p.key],
-      usedAll: base.used[p.key],
+      taken: base.taken[p.key],
+      inactive: base.inactive(p.code),
       startsOn: base.startsOn
     }));
     return {
-      rows: rows.filter(r => !st.skip[r.person.key] && (TC.hasData(r) || r.fix.length)),
+      rows: rows.filter(r => !st.skip[r.person.key] && TC.inExcel(r)),
       skipped: base.people.filter(p => st.skip[p.key])
     };
   }, [st, ready]);
@@ -33493,14 +33512,8 @@ function MonthClose() {
   });
   var makeExcel = () => run(async () => {
     var X = await loadXlsx(),
-      clinic = CLINIC_FULL_LABELS[APP_CLINIC] || '';
-    var ws = X.utils.aoa_to_sheet([TC.HEADER, ...calc.rows.map(r => TC.taxRow(r, clinic))]);
-    ws['!cols'] = TC.HEADER.map((h, i) => ({
-      wch: i === 0 ? 11 : i === 1 ? 12 : i === 2 ? 34 : 10
-    }));
-    var wb = X.utils.book_new();
-    X.utils.book_append_sheet(wb, ws, '勤務データ');
-    X.writeFile(wb, '勤務データ_打刻集計_' + per.from + '_' + per.to + '_' + clinic + '.xlsx');
+      anes = ((await tcRead('?select=id,data&id=eq.anes_pay_' + per.from + '_' + per.to))[0] || {}).data;
+    X.writeFile(TC.workbook(X, calc.rows, ORG_CONFIG.taxGroupName, anes), TC.fileName(per.from, per.to, ORG_CONFIG.taxFileName));
     setNote('Excelを保存しました（' + calc.rows.length + '人）。このパソコンの「ダウンロード」に入っています。');
   });
   var practice = () => run(async () => {
@@ -33579,6 +33592,8 @@ function MonthClose() {
       x
     }))).sort((a, b) => a.x.d < b.x.d ? -1 : 1) : [],
     noCode = calc ? calc.rows.filter(r => !r.person.code) : [],
+    shown = calc ? calc.rows.filter(r => TC.hasData(r) || r.fix.length) : [],
+    idle = calc ? calc.rows.filter(r => !shown.includes(r)) : [],
     cur = calc && open && calc.rows.find(r => r.person.key === open),
     any = ready && Object.keys(st.recs).length > 0;
   var fixText = x => x.status === '打刻もれ' ? x.rec.in && !x.rec.out ? '退勤がありません' : x.rec.in2 && !x.rec.out2 ? '中抜けのあとの退勤がありません' : '出勤がありません' : x.status === '欠勤' ? '打刻がありません' : '時刻を確認してください';
@@ -33719,7 +33734,7 @@ function MonthClose() {
   }, "名前"), ['日数', '実労働', '休憩', '残業', '夜診察', '遅刻', '早退', '欠勤', '有休'].map(h => React.createElement("th", {
     key: h,
     style: th
-  }, h)))), React.createElement("tbody", null, calc.rows.map(r => {
+  }, h)))), React.createElement("tbody", null, shown.map(r => {
     var c = (n, m) => n ? n + '回' + (m ? ' ' + TC.dur(m) : '') : '—',
       on = open === r.person.key;
     return React.createElement(React.Fragment, {
@@ -33860,7 +33875,13 @@ function MonthClose() {
         fontSize: 13
       }
     }, "直す"))))))))));
-  })))), React.createElement("div", {
+  }))), idle.length > 0 && React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#475569',
+      marginTop: 10
+    }
+  }, "この期間に勤務がない人（Excelには空の行で入ります）：", idle.map(r => r.person.name).join('、'))), React.createElement("div", {
     style: card
   }, React.createElement("div", {
     style: {

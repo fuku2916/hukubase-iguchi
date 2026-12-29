@@ -1,7 +1,8 @@
 (function (root) {
   const TOL = 5;
   const NIGHT_FROM = 16 * 60;
-  const MARGIN_OUT = 15;
+  const MARGIN_OUT = 15,
+    MARGIN_SURG = 30;
   const MARKS = {
     train: '電車の遅延（遅刻に数えない）',
     noearly: '早退に数えない',
@@ -75,7 +76,7 @@
   function planStart(p, unit) {
     if (!p) return null;
     if (p.own && p.start != null) return p.start;
-    const bySlot = p.slotStart == null ? null : p.slotStart - (unit === 'doctor' || p.surg ? 0 : MARGIN_OUT);
+    const bySlot = p.slotStart == null ? null : p.slotStart - (unit === 'doctor' ? 0 : p.surg ? MARGIN_SURG : MARGIN_OUT);
     if (bySlot == null) return p.start;
     return p.start != null && p.start > bySlot ? p.start : bySlot;
   }
@@ -96,7 +97,8 @@
     recs = {},
     plan = {},
     leave = {},
-    usedAll = 0,
+    taken = null,
+    inactive = () => null,
     startsOn = () => []
   }) {
     const doc = person.unit === 'doctor';
@@ -113,7 +115,7 @@
       earlyMin: 0,
       absent: 0,
       used: 0,
-      remain: person.granted == null ? null : person.granted - usedAll,
+      remain: taken ? (person.granted || 0) - Object.values(taken).reduce((t, v) => t + v, 0) : null,
       list: [],
       fix: []
     };
@@ -123,7 +125,7 @@
         lv = leave[d],
         mark = rec && rec.mark,
         any = !!(rec && (rec.in || rec.out || rec.in2 || rec.out2));
-      if (lv === 'paid') r.used += 1;else if (lv === 'paid_am' || lv === 'paid_pm') r.used += 0.5;
+      if (taken) r.used += taken[d] || 0;else if (lv === 'paid') r.used += 1;else if (lv === 'paid_am' || lv === 'paid_pm') r.used += 0.5;
       const full = !!(rec && rec.in && rec.out);
       let others = [];
       if (full && !p) {
@@ -168,7 +170,7 @@
       if (mark === 'bereave') row.status = '忌引き';else if (d < today && any && (!full || half)) row.status = '打刻もれ';else if (w && w.odd || full && !w) row.status = '時刻を確認';else if (!any && lv) row.status = {
         paid: '有給',
         off: '休み'
-      }[lv] || '半日有給';else if (!any && p && d < today) {
+      }[lv] || '半日有給';else if (!any && inactive(d)) row.status = inactive(d);else if (!any && p && d < today) {
         if (mark === 'noabs') row.status = '欠勤なし';else {
           row.status = '欠勤';
           r.absent++;
@@ -177,10 +179,31 @@
       if (['打刻もれ', '時刻を確認', '欠勤'].includes(row.status)) r.fix.push(row);
       if (any || p || lv || mark) r.list.push(row);
     }
+    r.retired = inactive(from) === '退職';
     return r;
   }
   const taxRow = (r, clinic) => [r.person.code || '', r.person.name, clinic, r.days || '', r.absent || '', r.late || '', r.early || '', dur(r.net), dur(r.brk), dur(r.lateMin), dur(r.earlyMin), '', dur(r.ot), '', r.used || '', r.remain == null ? '' : r.remain, '', dur(r.night)];
   const hasData = r => !!(r.days || r.absent || r.used);
+  const inExcel = r => hasData(r) || !r.retired;
+  function workbook(X, rows, group, anes) {
+    const ws = X.utils.aoa_to_sheet([HEADER, ...rows.map(r => taxRow(r, group))]),
+      wb = X.utils.book_new();
+    ws['!cols'] = HEADER.map((h, i) => ({
+      wch: i === 0 ? 11 : i === 1 ? 12 : i === 2 ? 34 : 10
+    }));
+    X.utils.book_append_sheet(wb, ws, '勤務データ');
+    if (anes && (anes.status || 'ok') === 'ok') {
+      const ds = anes.doctors || [],
+        sum = k => ds.reduce((t, d) => t + (d[k] || 0), 0);
+      const a = X.utils.aoa_to_sheet([['麻酔科医 支払予定　' + anes.from + ' 〜 ' + anes.to], ['計算方法: ' + (anes.rule || '1日ごとに 全身麻酔の手技料×80% と 120,000円 の高いほう（全麻0件の日は0円）')], ['作成: ' + String(anes.madeAt || '').replace('T', ' ') + '（カルテ点検アプリ「麻酔科給与」）'], [], ['麻酔科医師名', '出勤日数', '全麻件数', '全身麻酔手技料合計(円)', '手技料×80%(円)', '支払予定額(円)'], ...ds.map(d => [d.name, d.days, d.cases, d.fee, d.fee80 != null ? d.fee80 : '', d.pay]), ['合計', '', sum('cases'), sum('fee'), sum('fee80'), sum('pay')], [], ['※支払予定額は、1日ごとに「その日の手技料×80%」と120,000円を比べた高いほうの合計です（手技料×80%の合計とは一致しないことがあります）']]);
+      a['!cols'] = [18, 9, 9, 22, 16, 16].map(wch => ({
+        wch
+      }));
+      X.utils.book_append_sheet(wb, a, '麻酔科医 支払予定');
+    }
+    return wb;
+  }
+  const fileName = (from, to, clinic) => '勤務データ_打刻集計_' + from + '_' + to + '_' + clinic + '.xlsx';
   const TC = {
     TOL,
     NIGHT_FROM,
@@ -198,7 +221,10 @@
     payStart,
     sumPerson,
     taxRow,
-    hasData
+    hasData,
+    inExcel,
+    workbook,
+    fileName
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = TC;else root.TC = TC;
 })(typeof window !== 'undefined' ? window : globalThis);
