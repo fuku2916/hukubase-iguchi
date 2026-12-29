@@ -85,7 +85,7 @@
     d.hidden=!sel;
 
     const o=$('#orphans'); o.replaceChildren(); const list=ROWS.map(r=>[r,orphans(r.key).length]).filter(x=>x[1]);
-    o.hidden=!list.length; if(list.length) o.append(el('b',null,'上の表に入っていないもの'),el('p','sub','3院共通のマニュアルや、2つの院に所属する人の分など、どの院か1つに決められないものです。'),el('p',null,list.map(([r,n])=>r.label+' '+n+'件').join('　／　')));
+    o.hidden=!list.length; if(list.length) o.append(el('b',null,'上の表に入っていないもの'),el('p','sub','管理者が「本部」として聞いた質問、3院共通のマニュアル、2つの院に所属する人の分など、どの院か1つに決められないものです。'),el('p',null,list.map(([r,n])=>r.label+' '+n+'件').join('　／　')));
     const at=sources.map(s=>S[s.key].at).filter(Boolean).sort((a,b)=>a-b)[0];
     $('#at').textContent=at?at.getHours()+':'+String(at.getMinutes()).padStart(2,'0')+' 時点':'読んでいます…';
   }
