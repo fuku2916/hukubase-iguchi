@@ -84,6 +84,7 @@
     const at = toMin(rec && rec.in);
     if (at == null) return null;
     let s = planStart(p, unit);
+    if (p && p.amStart != null && at < 720) s = p.amStart;
     if (s == null) {
       s = others.filter(v => v >= at).sort((a, b) => a - b)[0];
       if (s == null) return at;

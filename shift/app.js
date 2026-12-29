@@ -33168,28 +33168,37 @@ function tcPeopleAndPlans(all, from, to) {
           t = ((u.tmps || {})[dk] || {})[String(s.id)],
           type = t && ['off', 'paid', 'paid_am', 'paid_pm'].includes(t.type) && t.type || hist[dk];
         if (type) leaves[key][dk] = type;
-        var mc = (u.manualClosedDays || {})[dk];
-        if (mc === true || mc !== false && hol[+dk.slice(0, 4)][dk]) return;
         var list = ((vers.find(v => String(v.effectiveFrom || '') <= dk) || {}).slots || u.slots || {})[dow] || [],
           da = (u.asgn || {})[dk] || {},
           ex = (u.manualExclusions || {})[dk] || {};
         var on = (sl, id) => (da[sl.id] || []).includes(id) && !(ex[sl.id] || []).includes(id);
-        var mine = list.filter(sl => on(sl, s.id) && !(type && halfLeaveCoversSlot(type, sl))).map(sl => ({
-          sl,
-          r: slotRangeMin(sl)
-        })).filter(x => x.r && x.r.s != null && x.r.e != null).sort((a, b) => a.r.s - b.r.s);
-        if (!mine.length) return;
+        var whole = list.filter(sl => on(sl, s.id)).map(sl => ({
+            sl,
+            r: slotRangeMin(sl)
+          })).filter(x => x.r && x.r.s != null && x.r.e != null).sort((a, b) => a.r.s - b.r.s),
+          mine = whole.filter(x => !(type && halfLeaveCoversSlot(type, x.sl)));
         var own = (times[dk] || {})[String(s.id)] || {},
-          inOwn = hmToMin(own.in),
-          outOwn = hmToMin(own.out2 || own.out);
+          outOwn = hmToMin(own.out2 || own.out),
+          ownIn = hmToMin(own.in),
+          isSurg = sl => sl.type === 'surg' || String(sl.label || '').includes('手術');
+        var first = whole.length ? ownIn != null ? ownIn : Math.min(...whole.map(x => x.r.s - (isSurg(x.sl) ? 30 : 15))) : null;
+        if (first != null) (starts[dk] = starts[dk] || []).push([doc ? 'doctor' : unit, first]);
+        var mc = (u.manualClosedDays || {})[dk];
+        if (mc === true || mc !== false && hol[+dk.slice(0, 4)][dk]) return;
+        if (!mine.length) return;
+        var inOwn = ownIn;
+        if (type === 'paid_am' && inOwn != null && inOwn < 720) inOwn = hmToMin(own.in2);
         var has = id => mine.some(x => (x.sl.baseSlotId || x.sl.id) === id),
           end = has('am_surg') && has('pm_surg') ? 930 : Math.max(...mine.map(x => x.r.e));
         var now = {
             start: inOwn,
             own: inOwn != null,
             slotStart: mine[0].r.s,
-            surg: mine[0].sl.type === 'surg' || String(mine[0].sl.label || '').includes('手術'),
-            end: outOwn != null ? outOwn : end
+            surg: isSurg(mine[0].sl),
+            end: outOwn != null ? outOwn : end,
+            ...(type === 'paid_am' && mine.length < whole.length ? {
+              amStart: doc && ownIn == null ? whole[0].r.s : first
+            } : {})
           },
           was = plans[key][dk],
           at = x => x.own ? x.start : x.slotStart;
@@ -33197,8 +33206,6 @@ function tcPeopleAndPlans(all, from, to) {
           ...(at(was) <= at(now) ? was : now),
           end: Math.max(was.end, now.end)
         } : now;
-        var st = TC.planStart(plans[key][dk], doc ? 'doctor' : unit);
-        (starts[dk] = starts[dk] || []).push([doc ? 'doctor' : unit, st]);
       });
     });
   });
