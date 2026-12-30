@@ -7,6 +7,26 @@ function orgPrivate(k, dflt) {
   }
 }
 var SK = ORG_CONFIG.storagePrefix;
+(function () {
+  try {
+    var w = localStorage.getItem(SK + 'wipe_next');
+    if (!w) return;
+    var keep = ['session', 'unit', 'clinic'].map(k => SK + k);
+    Object.keys(localStorage).filter(k => k.startsWith(SK) && !keep.includes(k)).forEach(k => localStorage.removeItem(k));
+    localStorage.setItem(SK + 'wiped', w);
+  } catch (e) {}
+})();
+function checkWiped(all) {
+  try {
+    var w = all && all.shared && all.shared.wipedAt;
+    if (!w || localStorage.getItem(SK + 'wiped') === w) return null;
+    localStorage.setItem(SK + 'wipe_next', w);
+    location.reload();
+    return new Promise(() => {});
+  } catch (e) {
+    return null;
+  }
+}
 var {
   useState,
   useMemo,
@@ -2935,6 +2955,7 @@ var SB = {
         var d = await r.json();
         var all = d[0]?.data;
         var u = APP_UNIT || 'main';
+        if (clinic) await checkWiped(all);
         if (clinic) return this._mergeClinic(all);
         return all && typeof all === 'object' && Object.prototype.hasOwnProperty.call(all, u) ? all[u] : null;
       } catch (e) {
@@ -2965,6 +2986,7 @@ var SB = {
         var d = await r.json();
         var all = d[0]?.data;
         var u = APP_UNIT || 'main';
+        if (clinic) await checkWiped(all);
         if (clinic) return {
           ok: true,
           data: this._mergeClinic(all)
@@ -33503,7 +33525,9 @@ function PunchEdit({
   plan,
   off,
   offMin,
+  locked,
   onSave,
+  onSkip,
   onClose
 }) {
   var [v, setV] = useState({
@@ -33513,7 +33537,8 @@ function PunchEdit({
       out2: '',
       mark: '',
       leave: '',
-      ...(rec || {})
+      ...(rec || {}),
+      why: ''
     }),
     [err, setErr] = useState(''),
     [busy, setBusy] = useState(false);
@@ -33527,6 +33552,7 @@ function PunchEdit({
     if (b != null && a == null) return setErr('出勤の時刻も入れてください。');
     if (a != null && b != null && b <= a || c != null && (b == null || c < b) || e != null && (c == null || e <= c)) return setErr('時刻の順番を確かめてください。');
     if (v.leave && !/^\d{1,2}:[0-5]\d$/.test(v.leave)) return setErr('有休の時間は、8:00 のように入れてください。');
+    if (locked && !v.why.trim()) return setErr('この期間は鍵がかかっています。直す理由を書くと、保存できます。');
     setBusy(true);
     setErr('');
     try {
@@ -33575,7 +33601,10 @@ function PunchEdit({
       borderRadius: 14,
       padding: 22,
       width: '100%',
-      maxWidth: 440
+      maxWidth: 460,
+      maxHeight: '92vh',
+      overflowY: 'auto',
+      boxSizing: 'border-box'
     }
   }, React.createElement("div", {
     style: {
@@ -33602,7 +33631,7 @@ function PunchEdit({
       color: '#475569',
       marginTop: 12
     }
-  }, "この日の扱い", React.createElement("select", {
+  }, "この日の扱い（変えるときだけ選ぶ）", React.createElement("select", {
     value: v.mark || '',
     onChange: set('mark'),
     style: {
@@ -33614,7 +33643,7 @@ function PunchEdit({
     }
   }, React.createElement("option", {
     value: ""
-  }, "ふつう"), Object.entries(TC.MARKS).map(([k, l]) => React.createElement("option", {
+  }, v.mark ? '選んだものを取り消す' : 'ここから選ぶ'), Object.entries(TC.MARKS).map(([k, l]) => React.createElement("option", {
     key: k,
     value: k
   }, l)))), off && React.createElement("label", {
@@ -33637,7 +33666,41 @@ function PunchEdit({
       borderRadius: 8,
       width: 120
     }
-  })), TC.reasonText(rec).map((t, n) => React.createElement("div", {
+  })), React.createElement("label", {
+    style: {
+      display: 'grid',
+      gap: 4,
+      fontSize: 13,
+      color: '#475569',
+      marginTop: 12
+    }
+  }, "直す理由（自由に書けます", locked ? '。鍵がかかっているので必ず書く' : '。書かなくても保存できます', "）", React.createElement("textarea", {
+    value: v.why,
+    onChange: set('why'),
+    maxLength: 300,
+    rows: 3,
+    placeholder: "例\u3000本人から紙で連絡があり、退勤の時刻がちがっていた",
+    style: {
+      fontSize: 16,
+      padding: '8px 10px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      resize: 'vertical',
+      fontFamily: 'inherit'
+    }
+  })), React.createElement("div", {
+    style: {
+      fontSize: 13,
+      color: '#64748B',
+      marginTop: 4
+    }
+  }, "理由を書くだけでは、時間や欠勤の数は変わりません。"), rec && rec.memo && React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#475569',
+      marginTop: 10
+    }
+  }, "前に書いた理由：", rec.memo), TC.reasonText(rec).map((t, n) => React.createElement("div", {
     key: n,
     style: {
       fontSize: 14,
@@ -33651,12 +33714,29 @@ function PunchEdit({
       color: '#991B1B',
       fontSize: 14
     }
-  }, err), React.createElement("div", {
+  }, err), React.createElement("button", {
+    disabled: busy,
+    onClick: () => {
+      if (!v.why.trim()) return setErr('打刻しない理由を、上の「直す理由」に書いてください。例　理事職なので、打刻する必要がない');
+      if (window.confirm(person.name + ' を、毎月の集計とExcelから外します。\n理由：' + v.why.trim() + '\n「月末の締め」のいちばん下から、いつでも戻せます。')) onSkip(v.why.trim());
+    },
+    style: {
+      border: 'none',
+      background: 'none',
+      color: '#185FA5',
+      fontSize: 14,
+      textDecoration: 'underline',
+      cursor: 'pointer',
+      padding: '6px 0',
+      marginTop: 10,
+      textAlign: 'left'
+    }
+  }, "この人はいつも打刻しない（毎月の集計から外す）"), React.createElement("div", {
     style: {
       display: 'flex',
       gap: 10,
       justifyContent: 'flex-end',
-      marginTop: 18
+      marginTop: 12
     }
   }, React.createElement("button", {
     onClick: onClose,
@@ -33710,7 +33790,8 @@ function logChange(x) {
   var say = (k, v) => v == null || v === '' ? 'なし' : k === 'time' ? [[v.in, v.out], [v.in2, v.out2]].filter(a => a[0] || a[1]).map(a => (a[0] || '') + '〜' + (a[1] || '')).join('、') : k === 'mark' ? TC.MARKS[v] || v : LOG_OFF[v] || String(v);
   var b = x.before || {},
     a = x.after || {};
-  return Object.keys(LOG_WORD).filter(k => JSON.stringify(b[k]) !== JSON.stringify(a[k])).flatMap(k => k === 'slots' ? [['はずした枠', (b[k] || []).filter(v => !(a[k] || []).includes(v))], ['足した枠', (a[k] || []).filter(v => !(b[k] || []).includes(v))]].filter(z => z[1].length).map(z => z[0] + '：' + z[1].join('、')) : [LOG_WORD[k] + '：' + say(k, b[k]) + ' → ' + say(k, a[k])]);
+  var out = Object.keys(LOG_WORD).filter(k => JSON.stringify(b[k]) !== JSON.stringify(a[k])).flatMap(k => k === 'slots' ? [['はずした枠', (b[k] || []).filter(v => !(a[k] || []).includes(v))], ['足した枠', (a[k] || []).filter(v => !(b[k] || []).includes(v))]].filter(z => z[1].length).map(z => z[0] + '：' + z[1].join('、')) : [LOG_WORD[k] + '：' + say(k, b[k]) + ' → ' + say(k, a[k])]);
+  return out.length ? out : b.memo !== a.memo ? ['理由だけを書いた'] : out;
 }
 function CloseLock({
   per,
@@ -33718,7 +33799,8 @@ function CloseLock({
   ready,
   today,
   fixN,
-  tick
+  tick,
+  onLock
 }) {
   var [st, setSt] = useState(null),
     [busy, setBusy] = useState(false),
@@ -33753,6 +33835,9 @@ function CloseLock({
       alive = false;
     };
   }, [per.from, tick]);
+  useEffect(() => {
+    if (st) onLock(st.lock ? st.for : null);
+  }, [st]);
   if (!st || st.for !== per.from) return null;
   var card = {
       background: '#fff',
@@ -34005,7 +34090,8 @@ function MonthClose() {
     [open, setOpen] = useState(null),
     [edit, setEdit] = useState(null),
     [note, setNote] = useState(''),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [lockOf, setLockOf] = useState(null);
   var nextDay = per.to.slice(0, 8) + '11';
   var load = async () => {
     var r = await sbFetch(SUPABASE_URL + '/rest/v1/shift_data?id=eq.' + encodeURIComponent(APP_CLINIC || 'main') + '&select=data', {
@@ -34093,13 +34179,18 @@ function MonthClose() {
       log,
       ...old
     } = now || {};
-    ['inReason', 'outReason'].forEach(k => {
+    ['inReason', 'outReason', 'memo'].forEach(k => {
       if (old[k]) data[k] = old[k];
     });
+    var why = v.why.trim();
+    if (why) data.memo = why;
     await tcSave([{
       id,
       data: {
         ...data,
+        ...(why ? {
+          changeReason: why
+        } : {}),
         log: [...(log || []), {
           at: new Date().toISOString(),
           before: old
@@ -34109,11 +34200,14 @@ function MonthClose() {
     await reload();
     setEdit(null);
   };
-  var setSkip = (key, on) => run(async () => {
+  var setSkip = (key, on, why) => run(async () => {
     var skip = {
       ...st.skip
     };
-    if (on) skip[key] = true;else delete skip[key];
+    if (on) skip[key] = why ? {
+      why,
+      at: new Date().toISOString()
+    } : true;else delete skip[key];
     await tcSave([{
       id: 'tc_settings',
       data: {
@@ -34121,6 +34215,7 @@ function MonthClose() {
       }
     }]);
     setOpen(null);
+    setEdit(null);
     await reload();
   });
   var makeExcel = () => run(async () => {
@@ -34287,7 +34382,7 @@ function MonthClose() {
       color: '#64748B',
       marginBottom: 10
     }
-  }, "押すと、時刻を入れたり「この日の扱い」を選んだりできます。そのままにすると、打刻のない日は欠勤になり、片方だけの日は勤務時間に入りません。"), React.createElement("div", {
+  }, "押すと、時刻を入れたり「この日の扱い」を選んだり、理由を書いたりできます。そのままにすると、打刻のない日は欠勤になり、片方だけの日は勤務時間に入りません。"), React.createElement("div", {
     style: {
       display: 'flex',
       flexWrap: 'wrap',
@@ -34473,9 +34568,11 @@ function MonthClose() {
       style: {
         ...td,
         ...L,
-        fontSize: 14
+        fontSize: 14,
+        whiteSpace: 'normal',
+        minWidth: 160
       }
-    }, [x.status, x.off && x.offMin != null && '有休' + TC.hm(x.offMin) + (x.offBase ? '（基本シフトの時間）' : ''), x.late && '遅刻' + x.late + '分', x.early && '早退' + x.early + '分', x.rec && x.rec.mark && x.rec.mark !== 'bereave' && TC.MARKS[x.rec.mark], ...TC.reasonText(x.rec), x.rec && x.rec.log && '直した記録あり'].filter(Boolean).join('、')), React.createElement("td", {
+    }, [x.status, x.off && x.offMin != null && '有休' + TC.hm(x.offMin) + (x.offBase ? '（基本シフトの時間）' : ''), x.late && '遅刻' + x.late + '分', x.early && '早退' + x.early + '分', x.rec && x.rec.mark && x.rec.mark !== 'bereave' && TC.MARKS[x.rec.mark], ...TC.reasonText(x.rec), x.rec && x.rec.memo && '理由：' + x.rec.memo, x.rec && x.rec.log && '直した記録あり'].filter(Boolean).join('、')), React.createElement("td", {
       style: td
     }, x.d <= today && React.createElement("button", {
       onClick: () => setEdit({
@@ -34541,7 +34638,8 @@ function MonthClose() {
     ready: ready,
     today: today,
     fixN: fix.length,
-    tick: st
+    tick: st,
+    onLock: setLockOf
   }), calc.skipped.length > 0 && React.createElement("div", {
     style: {
       fontSize: 14,
@@ -34557,13 +34655,15 @@ function MonthClose() {
       padding: '5px 12px',
       margin: '0 6px 6px 0'
     }
-  }, p.name, "を戻す")))), React.createElement(PastTables, null), edit && React.createElement(PunchEdit, {
+  }, p.name, "を戻す", st.skip[p.key].why ? '（理由：' + st.skip[p.key].why + '）' : '')))), React.createElement(PastTables, null), edit && React.createElement(PunchEdit, {
     person: edit.person,
     date: edit.row.d,
     rec: edit.row.rec,
     plan: edit.row.plan,
     off: edit.row.off,
     offMin: edit.row.offMin,
+    locked: lockOf === per.from,
+    onSkip: why => setSkip(edit.person.key, true, why),
     onClose: () => setEdit(null),
     onSave: v => savePunch(edit.row, edit.person, v)
   }));
