@@ -1,4 +1,4 @@
-window.SHIFT_BUILD="i17";
+window.SHIFT_BUILD="i21-r6";
 window.SHIFT_CONFIG={
  "orgId": "fukumimi",
  "orgName": "福耳会",
@@ -6,7 +6,7 @@ window.SHIFT_CONFIG={
  "orgFullNamePrint": "医療法人　福耳会",
  "timecardUrl": "",
  "legacyMigrationClinic": null,
- "trial": true,
+ "trial": false,
  "storagePrefix": "iguchi_shift_",
  "supabaseUrl": "https://vzejvlooclvelzvmdfyq.supabase.co",
  "supabaseAnonKey": "sb_publishable_A4y3WaV1bI7m1bLnn4tt-w_tqeuvtuo",
@@ -25,5 +25,6 @@ window.SHIFT_CONFIG={
  },
  "defaultPayrollClinic": "iguchi",
  "taxGroupName": "いぐちクリニック",
- "taxFileName": "いぐちクリニック"
+ "taxFileName": "いぐちクリニック",
+ "nightDefault": true
 };

@@ -91,11 +91,12 @@ async function flush() {
       const res = j.result || {},
         got = part.filter(x => res[x.eid]);
       if (!got.length) break;
-      const ng = got.filter(x => res[x.eid] !== 'ok' && !isReason(x));
-      if (ng.length) write('refused', [...read('refused', []), ...ng.map(x => ({
+      const ng = got.filter(x => res[x.eid] !== 'ok'),
+        old = read('refused', []);
+      if (ng.length && !write('refused', [...old.filter(x => !ng.some(y => y.eid === x.eid)), ...ng.map(x => ({
         ...x,
         why: res[x.eid]
-      }))].slice(-50));
+      }))].slice(-50))) break;
       got.forEach(x => {
         const p = board && board.people.find(y => y.key === x.person),
           t = Date.parse(x.at);
@@ -326,10 +327,10 @@ function showPunchReason(s, kind, diff, at, done) {
       <button class="bigbtn" id="prSave" style="background:#6D7972;font-size:16px;padding:12px;margin-top:8px">この理由で記録する</button>
     </div>`;
   $('#modalBg').classList.add('show');
+  const eid = uuid();
   const save = (label, text) => {
-    clearTimeout(showPunchReason._t);
-    window.__prPending = null;
-    enqueue({
+    if (!enqueue({
+      eid,
       person: s.id,
       name: s.name,
       kind: key === 'inReason' ? 'in_reason' : 'out_reason',
@@ -337,8 +338,35 @@ function showPunchReason(s, kind, diff, at, done) {
       label,
       text: text || '',
       diff
+    })) {
+      let e = $('#prErr');
+      if (!e) {
+        e = document.createElement('div');
+        e.id = 'prErr';
+        e.setAttribute('role', 'alert');
+        e.style.cssText = 'color:#991B1B;font-weight:700;margin:8px 0';
+        box.querySelector('.muted').after(e);
+        const x = document.createElement('button');
+        x.className = 'linkbtn';
+        x.id = 'prGiveUp';
+        x.textContent = '理由を残さずに閉じる';
+        x.onclick = () => {
+          clearTimeout(showPunchReason._t);
+          window.__prPending = null;
+          closeModal();
+          if (done) done();
+        };
+        box.append(x);
+      }
+      e.textContent = '理由をこのiPadに保存できませんでした。書いた内容は残っています。もう一度押すか、管理者に伝えて紙に書いてください。（打刻は記録済み）';
+      return;
+    }
+    clearTimeout(showPunchReason._t);
+    window.__prPending = null;
+    flush().then(() => {
+      draw();
+      if (read('queue', []).some(x => x.eid === eid)) toast('理由は、このiPadに保存してあります。つながったら送ります');
     });
-    flush();
     closeModal();
     toast('理由を記録しました：' + label + (text ? '（' + text.slice(0, 20) + (text.length > 20 ? '…' : '') + '）' : ''));
     if (done) setTimeout(() => {
@@ -494,7 +522,7 @@ function draw() {
   $('#setup').hidden = ok;
   $('#punchCard').hidden = !ok;
   if (token) {
-    if (off) add('このiPadは登録から外れています。打刻はまだ届いていません。管理者に登録をしてもらってください。', true);else if (!online) add('⚠ 通信がつながっていません。打刻はできます。つながったら自動で送ります' + (q.length ? '（まだ送っていない記録 ' + q.length + '件）' : ''));
+    if (off) add('このiPadは登録から外れています。打刻はまだ届いていません。管理者に登録をしてもらってください。', true);else if (online && q.length > 0 && !sending) add('まだ送っていない記録が ' + q.length + '件あります。このiPadに保存してあり、自動で送り直します');else if (!online) add('⚠ 通信がつながっていません。打刻はできます。つながったら自動で送ります' + (q.length ? '（まだ送っていない記録 ' + q.length + '件）' : ''));
     if (no.length) {
       const c = document.createElement('button');
       c.textContent = '伝えたので消す';
@@ -502,7 +530,7 @@ function draw() {
         write('refused', []);
         draw();
       };
-      add('集計に入らなかった打刻があります。管理者に伝えてください： ' + no.map(x => x.name + ' ' + jst(Date.parse(x.at)).slice(5, 10).replace('-', '/') + ' ' + hmOf(Date.parse(x.at)) + (x.kind === 'in' ? ' 出勤' : ' 退勤')).join('、'), true).append(c);
+      add('集計に入らなかった打刻か理由があります。管理者に伝えてください： ' + no.map(x => x.name + ' ' + jst(Date.parse(x.at)).slice(5, 10).replace('-', '/') + ' ' + hmOf(Date.parse(x.at)) + (x.kind.startsWith('in') ? ' 出勤' : ' 退勤') + (isReason(x) ? 'の理由（' + x.label + '）' : '')).join('、'), true).append(c);
     }
   }
   if (!ok) return;

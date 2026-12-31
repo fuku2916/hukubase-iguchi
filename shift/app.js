@@ -163,7 +163,8 @@ function pendingStateAt(pm, yy, mm) {
   return dist >= 1 ? 'auto' : '';
 }
 function slotArriveLeaveMargin(slot) {
-  if (slot && (slot.type === 'surg' || String(slot.label || '').indexOf('手術') >= 0)) return 30;
+  if (slot && slot.frame && !(APP_UNIT === 'doctor' && slot.type !== 'surg')) return TT.lead(slot);
+  if (slot && (slot.type === 'surg' || String(slot.label0 || slot.label || '').indexOf('手術') >= 0)) return 30;
   if (doctorOutFixedRange(slot)) return 0;
   return 15;
 }
@@ -183,7 +184,15 @@ var DOCTOR_OUT_FIXED_V405 = {
 };
 function doctorOutFixedRange(slot) {
   if (typeof APP_UNIT === 'undefined' || APP_UNIT !== 'doctor' || !slot) return null;
-  var lb = String(slot.label || '');
+  if (slot.frame) {
+    if (slot.type === 'surg') return null;
+    var fr = slotRangeMin(slot);
+    return fr && fr.s != null && fr.e != null ? {
+      s: fr.s,
+      e: fr.e
+    } : null;
+  }
+  var lb = String(slot.label0 || slot.label || '');
   if (slot.type === 'surg' || lb.indexOf('手術') >= 0 || lb.indexOf('麻酔') >= 0) return null;
   if (slot.type !== 'out' && !/外来|診/.test(lb)) return null;
   var r = slotRangeMin(slot),
@@ -317,7 +326,7 @@ function halfLeaveCoversSlot(type, slot) {
   var r = slotRangeMin(slot || {});
   if (r && r.s != null) return type === 'paid_am' ? r.s < 720 : r.s >= 720;
   var id = slot && slot.id || '',
-    lb = slot && slot.label || '';
+    lb = slot && (slot.label0 || slot.label) || '';
   if (type === 'paid_am') return ['am_out', 'am_surg', 'surg', 'clk_asa'].includes(id) || lb.includes('午前') || lb.includes('朝');
   return ['pm_surg', 'pm_out', 'pm1', 'pm2', 'clk_hiru', 'clk_yoru'].includes(id) || lb.includes('午後') || lb.includes('昼') || lb.includes('夜');
 }
@@ -373,7 +382,7 @@ function clerkBreakLabel(v) {
   return CLERK_BREAK_SLOTS[v] ? v + '番 ' + t : t;
 }
 function syncSlotKeyOf(slot) {
-  var label = String(slot && slot.label || '');
+  var label = String(slot && (slot.label0 || slot.label) || '');
   var isSurg = slot && slot.type === 'surg' || label.indexOf('手術') >= 0;
   var r = slotRangeMin(slot);
   var s = r && r.s != null ? r.s : null;
@@ -523,7 +532,7 @@ function bothSurgeryCap(da, sid, dow, excl) {
   var amSlots = [],
     pmSlots = [];
   daySlots.forEach(function (sl) {
-    if (!sl || sl.type !== 'surg') return;
+    if (!sl || sl.type !== 'surg' || !TT.thru(sl)) return;
     if ((da[sl.id] || []).indexOf(sid) < 0) return;
     if (excl && (excl[sl.id] || []).indexOf(sid) >= 0) return;
     var r = slotRangeMin(sl);
@@ -1201,10 +1210,10 @@ function isUnusedRoomSlotForUnit(slot) {
   return APP_UNIT !== 'doctor' && isRoomSplitOutSlot(slot) && (slot.roomNo || 1) !== 1;
 }
 function isRoomSplitOutSlot(slot) {
-  return !!(slot && slot.type === 'out' && (slot.roomNo || /_r[12]$/.test(String(slot.id || '')) || /[１２12]診/.test(String(slot.label || ''))));
+  return !!(slot && slot.type === 'out' && (slot.roomNo || /_r[1-9]$/.test(String(slot.id || '')) || /[１-９1-9]診/.test(String(slot.label || ''))));
 }
 function baseOutLabel(label) {
-  return String(label || '').replace(/[\s　]*(?:[１２12]診|⑴|⑵)$/, '').trim();
+  return String(label || '').replace(/[\s　]*(?:[１-９1-9]診|[⑴-⑼])$/, '').trim();
 }
 function makeRoomOutSlot(slot, roomNo) {
   var baseId = slot.baseSlotId || slot.id;
@@ -1225,7 +1234,7 @@ function normalizeSlotsForV155(src, unitOverride) {
   Object.entries(input).forEach(([dow, sls]) => {
     out[dow] = [];
     (sls || []).forEach(slot => {
-      if (_u !== 'clerk' && slot && slot.type === 'out' && String(slot.label || '').indexOf('外来') >= 0 && !isRoomSplitOutSlot(slot)) {
+      if (_u !== 'clerk' && slot && !slot.frame && slot.type === 'out' && String(slot.label0 || slot.label || '').indexOf('外来') >= 0 && !isRoomSplitOutSlot(slot)) {
         out[dow].push(makeRoomOutSlot(slot, 1), makeRoomOutSlot(slot, 2));
       } else out[dow].push({
         ...slot
@@ -1290,7 +1299,7 @@ function normalizeBaseTimesV269(times) {
     return /^\d{1,2}:\d{2}$/.test(s) ? s : '';
   };
   ['A', 'B'].forEach(p => {
-    [1, 2, 3, 4, 5, 6].forEach(dow => {
+    dowKeys(times && times[p]).forEach(dow => {
       var src = times && times[p] && times[p][dow] || {};
       var day = {};
       Object.entries(src).forEach(([sid, rec]) => {
@@ -1395,7 +1404,7 @@ function normalizeBaseShiftV155(baseShift, slotsNew) {
     B: {}
   };
   ['A', 'B'].forEach(p => {
-    [1, 2, 3, 4, 5, 6].forEach(dow => {
+    dowKeys(slotsNew, baseShift && baseShift[p]).forEach(dow => {
       out[p][dow] = normalizeDaySlotMapV155(baseShift && baseShift[p] && baseShift[p][dow] || {}, dow, slotsNew);
     });
   });
@@ -1415,7 +1424,7 @@ function normalizeBaseShiftV155(baseShift, slotsNew) {
         B: {}
       };
       ['A', 'B'].forEach(pt => {
-        [1, 2, 3, 4, 5, 6].forEach(dow => {
+        dowKeys(slotsNew, p[pt]).forEach(dow => {
           q[pt][dow] = normalizeDaySlotMapV155(p[pt] && p[pt][dow] || {}, dow, slotsNew);
         });
       });
@@ -1556,7 +1565,7 @@ function baseRangeLabelV378(vs, i) {
 }
 function normalizeWeeklyReqV155(req, slotsNew) {
   var out = {};
-  [1, 2, 3, 4, 5, 6].forEach(dow => {
+  dowKeys(slotsNew, req).forEach(dow => {
     out[dow] = {};
     Object.entries(req && req[dow] || {}).forEach(([slotId, val]) => {
       var targets = splitTargetIdsV155(dow, slotId, slotsNew);
@@ -1846,11 +1855,21 @@ function anesDowCheck(entries, viewY, viewM) {
     cands
   };
 }
+var sundayOpen = d => ((resolveDaySlots(tdk(d), null) || {})[0] || []).length > 0;
+var DOWS = () => (SLOTS_BY_DOW[0] || []).length ? [1, 2, 3, 4, 5, 6, 0] : [1, 2, 3, 4, 5, 6];
+var dowKeys = (...objs) => objs.some(o => o && o[0] && Object.keys(o[0]).length) ? [1, 2, 3, 4, 5, 6, 0] : [1, 2, 3, 4, 5, 6];
+var weekWidth = ds => ds.some(d => d.getDay() === 0) ? 7 : 6;
+var weekHead = ds => ['月', '火', '水', '木', '金', '土', '日'].slice(0, weekWidth(ds));
+var weekCells = (wk, ds) => {
+  var c = Array((wk[0].getDay() || 7) - 1).fill(null).concat(wk);
+  while (c.length < weekWidth(ds)) c.push(null);
+  return c;
+};
 function getWorkDates(y, m) {
   var r = [],
     d = new Date(y, m - 1, 1);
   while (d.getMonth() === m - 1) {
-    if (d.getDay() !== 0) r.push(new Date(d));
+    if (d.getDay() !== 0 || sundayOpen(d)) r.push(new Date(d));
     d.setDate(d.getDate() + 1);
   }
   return r;
@@ -2297,7 +2316,7 @@ async function autoGenerate(staff, y, m, dates, apiKey, weeklyReq, manualExclusi
   var reqDescFor = sl => [1, 2, 3, 4, 5, 6].map(dow => {
     var sls = usableSlots((sl || SLOTS)[dow] || []);
     if (!sls.length) return '';
-    return '  ' + DAY_JP[dow] + '曜: ' + sls.map(s => s.label + '=' + ((weeklyReq || {})[dow]?.[s.id] ?? 1) + '名').join(', ');
+    return '  ' + DAY_JP[dow] + '曜: ' + sls.map(s => s.label + '=' + (s.need ?? (weeklyReq || {})[dow]?.[s.id] ?? 1) + '名').join(', ');
   }).filter(Boolean).join('\n');
   var slotDefDescFor = sl => [1, 2, 3, 4, 5, 6].map(dow => {
     var sls = usableSlots((sl || SLOTS)[dow] || []);
@@ -3203,200 +3222,139 @@ var SB = {
       pin: ''
     };
   },
-  async setAdminPin(pin) {
-    var p = ('' + (pin || '')).replace(/[^0-9]/g, '').slice(0, 4);
-    if (p.length !== 4) return false;
-    var rid = this._rowId('shift_data');
-    var clinic = CLINIC_MODE;
-    for (var a = 0; a < 2; a++) {
+  async editShift(change) {
+    var rid = this._rowId('shift_data'),
+      wait = ms => new Promise(r => setTimeout(r, ms));
+    var reason = '';
+    this.stopped = false;
+    for (var a = 0; a < 6; a++) {
       try {
-        var all = {};
-        var readOk = false;
-        var cur = await fetch(`${SUPABASE_URL}/rest/v1/shift_data?id=eq.${rid}&select=data`, {
+        var url = `${SUPABASE_URL}/rest/v1/shift_data?id=eq.${rid}`,
+          H = {
+            'apikey': SUPABASE_KEY,
+            'Authorization': sbBearer()
+          };
+        var cur = await fetch(url + '&select=data,updated_at', {
           cache: 'no-store',
           headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': sbBearer(),
+            ...H,
             'Cache-Control': 'no-cache',
             'Pragma': 'no-cache'
           }
         });
-        if (cur.status === 401 && a === 0 && (await sbReauth())) continue;
-        if (cur.ok) {
-          readOk = true;
-          var j = await cur.json();
-          var ex = j[0]?.data;
-          if (ex && typeof ex === 'object') all = {
-            ...ex
-          };
-        }
-        if (!readOk) {
-          if (a === 0) continue;
+        if (cur.status === 401) {
+          if (await sbReauth()) continue;
           return false;
         }
-        if (clinic && all && typeof all === 'object' && !(all.doctor || all.nurse || all.clerk)) {
-          if (a === 0) {
-            try {
-              await sbReauth();
-            } catch (_) {}
-            continue;
-          }
-          return false;
+        var row = cur.ok ? (await cur.json())[0] : null,
+          all = row && row.data && typeof row.data === 'object' ? {
+            ...row.data
+          } : null;
+        if (!all || CLINIC_MODE && !(all.doctor || all.nurse || all.clerk)) {
+          try {
+            await sbReauth();
+          } catch (_) {}
+          await wait(400);
+          continue;
         }
-        if (clinic) {
-          var shared = {
-            ...(all.shared && typeof all.shared === 'object' ? all.shared : {})
-          };
-          shared.adminPin = p;
-          shared.adminPinUpdatedAt = new Date().toISOString();
-          all.shared = shared;
-        } else {
-          all._adminPin = p;
-          all.adminPinUpdatedAt = new Date().toISOString();
-        }
-        var r = await fetch(`${SUPABASE_URL}/rest/v1/shift_data?id=eq.${rid}`, {
+        change(all);
+        if (reason) all.changeReason = reason;
+        var r = await fetch(url + (row.updated_at ? '&updated_at=eq.' + encodeURIComponent(row.updated_at) : '') + '&select=id', {
           method: 'PATCH',
           headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': sbBearer(),
+            ...H,
             'Content-Type': 'application/json',
-            'Prefer': 'return=minimal'
+            'Prefer': 'return=representation'
           },
           body: JSON.stringify({
             data: all,
             updated_at: new Date().toISOString()
           })
         });
-        if (r.status === 401 && a === 0 && (await sbReauth())) continue;
-        return r.ok;
+        if (r.status === 401) {
+          if (await sbReauth()) continue;
+          return false;
+        }
+        if (!r.ok && !reason) {
+          var d = await closedDetail(r);
+          if (d != null) {
+            reason = await askFixReason(d);
+            if (!reason) {
+              this.stopped = true;
+              return false;
+            }
+            continue;
+          }
+        }
+        if (r.ok && ((await r.json().catch(() => null)) || []).length) return true;
+        await wait(200 + Math.floor(Math.random() * 400));
       } catch (e) {
-        if (a === 0) continue;
-        return false;
+        await wait(400);
       }
     }
     return false;
   },
-  async getUnitSlots(unit) {
-    var rid = this._rowId('shift_data');
-    var _loop2 = async function () {
-        try {
-          var r = await fetch(`${SUPABASE_URL}/rest/v1/shift_data?id=eq.${rid}&select=data`, {
-            cache: 'no-store',
-            headers: {
-              'apikey': SUPABASE_KEY,
-              'Authorization': sbBearer(),
-              'Cache-Control': 'no-cache',
-              'Pragma': 'no-cache'
-            }
-          });
-          if (r.status === 401 && a === 0 && (await sbReauth())) return 0;
-          if (!r.ok) return {
-            v: {
-              ok: false,
-              data: null
-            }
-          };
-          var j = await r.json();
-          var all = j[0]?.data || {};
-          var ud = all && all[unit] && typeof all[unit] === 'object' ? all[unit] : {};
-          var shared = all && all.shared && typeof all.shared === 'object' ? all.shared : {};
-          var pick = k => ud[k] !== undefined ? ud[k] : shared[k];
-          return {
-            v: {
-              ok: true,
-              data: {
-                slots: pick('slots') || null,
-                slotSchedule: pick('slotSchedule') || null,
-                newSlotCounter: pick('newSlotCounter') || 1
-              }
-            }
-          };
-        } catch (e) {
-          return {
-            v: {
-              ok: false,
-              data: null
-            }
-          };
-        }
-      },
-      _ret2;
-    for (var a = 0; a < 2; a++) {
-      _ret2 = await _loop2();
-      if (_ret2 === 0) continue;
-      if (_ret2) return _ret2.v;
-    }
+  async setAdminPin(pin) {
+    var p = ('' + (pin || '')).replace(/[^0-9]/g, '').slice(0, 4),
+      at = new Date().toISOString();
+    if (p.length !== 4) return false;
+    return this.editShift(all => {
+      if (CLINIC_MODE) all.shared = {
+        ...(all.shared || {}),
+        adminPin: p,
+        adminPinUpdatedAt: at
+      };else Object.assign(all, {
+        _adminPin: p,
+        adminPinUpdatedAt: at
+      });
+    });
+  },
+  async readShift() {
+    var r = await sbFetch(`${SUPABASE_URL}/rest/v1/shift_data?id=eq.${this._rowId('shift_data')}&select=data,updated_at`, {
+      cache: 'no-store',
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Authorization': sbBearer()
+      }
+    }, 15000);
+    if (!r.ok) throw new Error('読み込めませんでした（' + r.status + '）。画面を読み込み直してください。');
+    var j = await r.json(),
+      all = j[0] && j[0].data;
+    if (!all || !(all.doctor || all.nurse || all.clerk)) throw new Error('シフトのデータを読み込めませんでした。ログインし直してください。');
     return {
-      ok: false,
-      data: null
+      all,
+      at: j[0].updated_at
     };
   },
-  async setUnitSlots(unit, payload) {
-    var rid = this._rowId('shift_data');
-    for (var a = 0; a < 2; a++) {
-      try {
-        var all = {};
-        var readOk = false;
-        var cur = await fetch(`${SUPABASE_URL}/rest/v1/shift_data?id=eq.${rid}&select=data`, {
-          cache: 'no-store',
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': sbBearer(),
-            'Cache-Control': 'no-cache',
-            'Pragma': 'no-cache'
-          }
-        });
-        if (cur.status === 401 && a === 0 && (await sbReauth())) continue;
-        if (cur.ok) {
-          readOk = true;
-          var j = await cur.json();
-          var ex = j[0]?.data;
-          if (ex && typeof ex === 'object') all = {
-            ...ex
-          };
-        }
-        if (!readOk) {
-          if (a === 0) continue;
-          return false;
-        }
-        if (!(all.doctor || all.nurse || all.clerk)) {
-          if (a === 0) {
-            try {
-              await sbReauth();
-            } catch (_) {}
-            continue;
-          }
-          return false;
-        }
-        var ud = {
-          ...(all[unit] && typeof all[unit] === 'object' ? all[unit] : {})
-        };
-        if (payload.slots) ud.slots = payload.slots;
-        if (payload.slotSchedule) ud.slotSchedule = payload.slotSchedule;
-        if (payload.newSlotCounter !== undefined) ud.newSlotCounter = payload.newSlotCounter;
-        ud.slotsUpdatedAt = new Date().toISOString();
-        all[unit] = ud;
-        var r = await fetch(`${SUPABASE_URL}/rest/v1/shift_data?id=eq.${rid}`, {
-          method: 'PATCH',
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': sbBearer(),
-            'Content-Type': 'application/json',
-            'Prefer': 'return=minimal'
-          },
-          body: JSON.stringify({
-            data: all,
-            updated_at: new Date().toISOString()
-          })
-        });
-        if (r.status === 401 && a === 0 && (await sbReauth())) continue;
-        return r.ok;
-      } catch (e) {
-        if (a === 0) continue;
-        return false;
+  async saveTimetable(was, change) {
+    for (var a = 0; a < 6; a++) {
+      var {
+        all,
+        at
+      } = await this.readShift();
+      if (TT.stamp(all) !== was) throw new Error('画面を開いている間に、ほかの人が診療表を変えました。読み込み直してから、もう一度直してください。');
+      var next = change(all);
+      var r = await sbFetch(`${SUPABASE_URL}/rest/v1/shift_data?id=eq.${this._rowId('shift_data')}&updated_at=eq.${encodeURIComponent(at)}&select=id`, {
+        method: 'PATCH',
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': sbBearer(),
+          'Content-Type': 'application/json',
+          'Prefer': 'return=representation'
+        },
+        body: JSON.stringify({
+          data: next,
+          updated_at: new Date().toISOString()
+        })
+      }, 30000);
+      if (!r.ok) {
+        var d = await closedDetail(r);
+        throw new Error(d != null ? '締めて鍵をかけた期間の診療表は変えられません。使い始める月を、あとの月にしてください。' : '保存できませんでした（' + r.status + '）');
       }
+      if ((await r.json()).length) return next;
+      await new Promise(ok => setTimeout(ok, 150 + Math.random() * 450));
     }
-    return false;
+    throw new Error('ほかの保存と重なりました。少し待ってから、もう一度押してください。');
   },
   async getSurgeryCalUrlSafe() {
     var rid = this._rowId('shift_data');
@@ -3443,76 +3401,16 @@ var SB = {
     };
   },
   async setSurgeryCalUrl(url) {
-    var v = ('' + (url || '')).trim();
-    var rid = this._rowId('shift_data');
-    var clinic = CLINIC_MODE;
-    for (var a = 0; a < 2; a++) {
-      try {
-        var all = {};
-        var readOk = false;
-        var cur = await fetch(`${SUPABASE_URL}/rest/v1/shift_data?id=eq.${rid}&select=data`, {
-          cache: 'no-store',
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': sbBearer(),
-            'Cache-Control': 'no-cache',
-            'Pragma': 'no-cache'
-          }
-        });
-        if (cur.status === 401 && a === 0 && (await sbReauth())) continue;
-        if (cur.ok) {
-          readOk = true;
-          var j = await cur.json();
-          var ex = j[0]?.data;
-          if (ex && typeof ex === 'object') all = {
-            ...ex
-          };
-        }
-        if (!readOk) {
-          if (a === 0) continue;
-          return false;
-        }
-        if (clinic && all && typeof all === 'object' && !(all.doctor || all.nurse || all.clerk)) {
-          if (a === 0) {
-            try {
-              await sbReauth();
-            } catch (_) {}
-            continue;
-          }
-          return false;
-        }
-        if (clinic) {
-          var shared = {
-            ...(all.shared && typeof all.shared === 'object' ? all.shared : {})
-          };
-          shared.surgeryCalUrl = v;
-          shared.surgeryCalUrlUpdatedAt = new Date().toISOString();
-          all.shared = shared;
-        } else {
-          all.surgeryCalUrl = v;
-          all.surgeryCalUrlUpdatedAt = new Date().toISOString();
-        }
-        var r = await fetch(`${SUPABASE_URL}/rest/v1/shift_data?id=eq.${rid}`, {
-          method: 'PATCH',
-          headers: {
-            'apikey': SUPABASE_KEY,
-            'Authorization': sbBearer(),
-            'Content-Type': 'application/json',
-            'Prefer': 'return=minimal'
-          },
-          body: JSON.stringify({
-            data: all,
-            updated_at: new Date().toISOString()
-          })
-        });
-        if (r.status === 401 && a === 0 && (await sbReauth())) continue;
-        return r.ok;
-      } catch (e) {
-        if (a === 0) continue;
-        return false;
-      }
-    }
-    return false;
+    var x = {
+      surgeryCalUrl: ('' + (url || '')).trim(),
+      surgeryCalUrlUpdatedAt: new Date().toISOString()
+    };
+    return this.editShift(all => {
+      if (CLINIC_MODE) all.shared = {
+        ...(all.shared || {}),
+        ...x
+      };else Object.assign(all, x);
+    });
   },
   async set(table, data) {
     var _this = this;
@@ -3522,7 +3420,7 @@ var SB = {
     var wait = ms => new Promise(res => setTimeout(res, ms));
     var reason = '';
     this.stopped = false;
-    var _loop3 = async function () {
+    var _loop2 = async function () {
         try {
           var all = {};
           var readOk = false;
@@ -3598,7 +3496,7 @@ var SB = {
             var inTs = unitData.staffMasterUpdatedAt || '';
             if (Array.isArray(exU.staff) && exTs && (!inTs || exTs >= inTs)) {
               unitData.staff = exU.staff;
-              if (exU.paidLeave !== undefined) unitData.paidLeave = exU.paidLeave;
+              if (exU.paidLeave !== undefined) unitData.paidLeave = PP.ledger(exU.paidLeave, exU.tmps, unitData.tmps, unitData.paidLeave);
               unitData.staffMasterUpdatedAt = exTs;
             }
             if (exU.surgeryFlags || unitData.surgeryFlags) {
@@ -3608,6 +3506,10 @@ var SB = {
                   ...(unitData.surgeryFlags || {})
                 };
               unitData.surgeryFlags = Object.fromEntries(Object.entries(f).filter(([d]) => d >= old));
+            }
+            if (Array.isArray(exU.slotSchedule) && exU.slotSchedule.length) {
+              unitData.slotSchedule = exU.slotSchedule;
+              if (exU.slots) unitData.slots = exU.slots;
             }
             all.shared = shared;
             all[u] = unitData;
@@ -3666,11 +3568,11 @@ var SB = {
           await wait(400);
         }
       },
-      _ret3;
+      _ret2;
     for (var a = 0; a < 6; a++) {
-      _ret3 = await _loop3();
-      if (_ret3 === 0) continue;
-      if (_ret3) return _ret3.v;
+      _ret2 = await _loop2();
+      if (_ret2 === 0) continue;
+      if (_ret2) return _ret2.v;
     }
     return false;
   },
@@ -4331,7 +4233,7 @@ function normalizeSurgeryFlags(raw) {
   return out;
 }
 function surgeryPeriodForSlot(slot) {
-  if (!slot || slot.type !== 'surg') return null;
+  if (!TT.cal(slot)) return null;
   var r = slotRangeMin(slot);
   if (!r || r.s == null) return null;
   return r.s < 12 * 60 ? 'am' : 'pm';
@@ -4340,7 +4242,7 @@ function surgeryMarkForSlot(flags, dk, slot) {
   var p = surgeryPeriodForSlot(slot);
   if (!p) return '';
   var v = flags && flags[dk];
-  if (!v) return 'ー';
+  if (!v) return '？';
   return v[p] ? '○' : 'ー';
 }
 function slotWithCalendarStart(slot, dk, flags) {
@@ -4363,16 +4265,17 @@ function slotWithCalendarStart(slot, dk, flags) {
     return slot;
   }
 }
-var CLINIC_ROOM_NUMS = ['', '⑴', '⑵'];
-var CLINIC_ROOM_LABELS = ['', '１診', '２診'];
+var CLINIC_ROOM_NUMS = ['', '⑴', '⑵', '⑶', '⑷', '⑸', '⑹', '⑺', '⑻', '⑼'];
+var CLINIC_ROOM_LABELS = ['', '１診', '２診', '３診', '４診', '５診', '６診', '７診', '８診', '９診'];
 function isOutpatientSlot(slot) {
-  var label = (slot && slot.label || '').toString();
-  return !!slot && slot.type === 'out' && label.indexOf('外来') >= 0;
+  var label = (slot && (slot.label0 || slot.label) || '').toString();
+  return !!slot && slot.type === 'out' && (label.indexOf('外来') >= 0 || !!(slot.frame && (slot.roomNo || slot.rooms)));
 }
 function outpatientRoomCountForSlot(slot) {
   if (slot && slot.roomNo) return 1;
+  if (slot && slot.frame) return Math.max(1, +slot.rooms || 1);
   var label = (slot && slot.label || '').toString();
-  if (/[１２12]診/.test(label)) return 1;
+  if (/[１-９1-9]診/.test(label)) return 1;
   return 2;
 }
 function hasExplicitRoomSetting(closures, dk, slotId, roomIdx) {
@@ -6131,6 +6034,7 @@ function RequestSheet({
   selReq,
   unsent,
   remainDays,
+  remainNote,
   onApply,
   onApplyWorkWish,
   onReport,
@@ -6475,7 +6379,12 @@ function RequestSheet({
       color: '#86198F',
       fontWeight: 600
     }
-  }, "🌸 有給残日数: ", remainDays, "日"), React.createElement("div", {
+  }, "🌸 有給残日数: ", remainDays, "日", remainNote && React.createElement("div", {
+    style: {
+      fontWeight: 400,
+      marginTop: 2
+    }
+  }, remainNote)), React.createElement("div", {
     style: {
       display: 'flex',
       flexDirection: 'column',
@@ -7540,7 +7449,7 @@ function CondEditor({
       flexDirection: 'column',
       gap: 5
     }
-  }, [1, 2, 3, 4, 5, 6].map(d => {
+  }, DOWS().map(d => {
     var allowed = days[d] !== false;
     var dt = c.dayTimes && c.dayTimes[d] || {
       s: '',
@@ -7555,7 +7464,7 @@ function CondEditor({
         [field]: val
       });
       if (ndt[d].s && ndt[d].e) {
-        [1, 2, 3, 4, 5, 6].forEach(d2 => {
+        DOWS().forEach(d2 => {
           if (d2 === d) return;
           if (days[d2] === false) return;
           var t2 = ndt[d2] || {
@@ -9176,7 +9085,7 @@ function App() {
       (staff || []).forEach(x => {
         if (x && x.code != null && x.code !== '') byCode[String(x.code)] = x;
       });
-      var _loop4 = async function () {
+      var _loop3 = async function () {
           var st = byCode[String(row.staff_code)];
           if (!st) return 0;
           if (row.status === 'importing' && Date.now() - Date.parse(row.updated_at) < 3 * 60000) return 0;
@@ -9227,10 +9136,10 @@ function App() {
             })
           }, 15000).catch(() => {});
         },
-        _ret4;
+        _ret3;
       for (var row of rows) {
-        _ret4 = await _loop4();
-        if (_ret4 === 0) continue;
+        _ret3 = await _loop3();
+        if (_ret3 === 0) continue;
       }
     } catch (e) {} finally {
       avatarImportBusy.current = false;
@@ -9274,7 +9183,7 @@ function App() {
       (staff || []).forEach(x => {
         if (x && x.code != null && x.code !== '') byCode[String(x.code)] = x;
       });
-      var _loop5 = async function (row) {
+      var _loop4 = async function (row) {
           var st = byCode[String(row.staff_code)];
           if (!st) return 0;
           var have = (correctionsRef.current || []).some(c => c && c.portalId === row.id);
@@ -9303,7 +9212,7 @@ function App() {
               note: row.note || '',
               status: 'pending',
               appliedAt: row.created_at || new Date().toISOString(),
-              staffName: st.name || row.staff_name || '',
+              staffName: row.staff_name || st.name || '',
               via: 'portal',
               portalId: row.id
             };
@@ -9325,10 +9234,10 @@ function App() {
             })
           }, 15000).catch(() => {});
         },
-        _ret5;
+        _ret4;
       for (var row of rows) {
-        _ret5 = await _loop5(row);
-        if (_ret5 === 0) continue;
+        _ret4 = await _loop4(row);
+        if (_ret4 === 0) continue;
       }
     } catch (e) {} finally {
       corrImportBusy.current = false;
@@ -9447,6 +9356,8 @@ function App() {
   });
   CUR_APP_MODE = appMode;
   var [staffStatusRows, setStaffStatusRows] = useState([]);
+  var [staffBook, setStaffBook] = useState(null);
+  var statusOfHim = (s, r) => PP.ownsRow(staffBook, APP_UNIT, s, isDormantStatus(r) ? '' : r.start_date);
   var [pubStaffStatus, setPubStaffStatus] = useState({});
   var [syncPanel, setSyncPanel] = useState(null);
   async function openSyncPanel() {
@@ -9463,13 +9374,37 @@ function App() {
       error: true
     });
   }
+  function pubStatusOf(s, r) {
+    return !Array.isArray(r.who) || r.who.includes(APP_UNIT + '_' + s.id);
+  }
+  function awayOn(sid, dk) {
+    var s = (staff || []).find(x => x.id === sid);
+    if (!s) return true;
+    return isInactiveOnDay(sid, dk) || appMode !== 'admin' && (pubStaffStatus[String(s.code || '')] || []).some(r => r && r.status && r.status !== '在職' && r.from && r.from <= dk && dk <= (r.to || '9999-12-31') && pubStatusOf(s, r));
+  }
+  function staffed(dk, gs) {
+    var on = sl => (asgn[dk]?.[sl.id] || []).filter(id => {
+      if ((manualExclusions[dk]?.[sl.id] || []).includes(id) || awayOn(id, dk)) return false;
+      var t = tmps[dk]?.[String(id)]?.type;
+      return !(t === 'off' || t === 'paid' || (t === 'paid_am' || t === 'paid_pm') && halfLeaveCoversSlot(t, sl));
+    });
+    var ids = uniqIds(gs.flatMap(on)),
+      req = gs.reduce((a, sl) => a + getReq(dk, sl.id), 0);
+    return {
+      ids,
+      n: ids.length,
+      req,
+      short: req > 0 && ids.length < req,
+      slot: gs.find(sl => getReq(dk, sl.id) > on(sl).length) || gs[0]
+    };
+  }
   function isRetiredTodayPub(s) {
     if (!s || !s.code) return false;
     var rows = pubStaffStatus[String(s.code)];
     if (!Array.isArray(rows)) return false;
     var d = new Date();
     var tk = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    return rows.some(r => r && r.status === '退職' && r.from && r.from <= tk && (r.to || '9999-12-31') >= tk);
+    return rows.some(r => r && r.status === '退職' && pubStatusOf(s, r) && r.from && r.from <= tk && (r.to || '9999-12-31') >= tk);
   }
   React.useEffect(() => {
     if (!SB_ENABLED || appMode !== 'admin' || tab !== 'shift' && tab !== 'staff') return;
@@ -9477,7 +9412,8 @@ function App() {
     (async () => {
       if (!SB_ACCESS_TOKEN && !(await sbReauth())) return;
       if (stop) return;
-      var r = await sbStatusList();
+      var [r, b] = await Promise.all([sbStatusList(), readStaffBook()]);
+      if (!stop && b) setStaffBook(b);
       if (!stop && r.ok) setStaffStatusRows(r.rows || []);
     })();
     return () => {
@@ -9487,7 +9423,7 @@ function App() {
   var [statusJump, setStatusJump] = useState(null);
   function staffStatusBadge(s) {
     if (!s || !s.code) return null;
-    var rows = (staffStatusRows || []).filter(r => r.staff_code === s.code && r.status !== '在職' && !isVoidStatus(r));
+    var rows = (staffStatusRows || []).filter(r => r.staff_code === s.code && r.status !== '在職' && !isVoidStatus(r) && statusOfHim(s, r));
     if (!rows.length) return null;
     var d = new Date();
     var today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -9522,7 +9458,8 @@ function App() {
     return map;
   }, [staffStatusRows, y, m]);
   function staffInactiveRows(s) {
-    return s && s.code && inactiveStatusByCode[s.code] ? inactiveStatusByCode[s.code] : null;
+    var l = (s && s.code && inactiveStatusByCode[s.code] || []).filter(r => statusOfHim(s, r));
+    return l.length ? l : null;
   }
   function isInactiveThisMonth(sid) {
     return !!staffInactiveRows((staff || []).find(x => x.id === sid));
@@ -9929,405 +9866,9 @@ function App() {
       slotEditIntentRef.current = false;
     }
   }, [y, m, slotSchedule]);
-  var [editSlotKey, setEditSlotKey] = useState(null);
-  var [editSlotF, setEditSlotF] = useState({});
-  var [slotEditVer, setSlotEditVer] = useState(null);
-  var [showNewVer, setShowNewVer] = useState(false);
-  var [newVerDate, setNewVerDate] = useState('');
-  function effectiveVerIdxForMonth(sc, yy, mm) {
-    if (!sc || !sc.length) return 0;
-    var dk = yy + '-' + String(mm).padStart(2, '0') + '-01';
-    var idx = 0;
-    sc.forEach((v, i) => {
-      if (v.effectiveFrom <= dk) idx = i;
-    });
-    return idx;
-  }
-  var [slotUnitSel, setSlotUnitSel] = useState('');
-  var [otherSlots, setOtherSlots] = useState({
-    unit: '',
-    schedule: null,
-    newSlotCounter: 1,
-    loading: false,
-    saving: false,
-    dirty: false,
-    loadedAt: ''
-  });
-  var edOther = APP_UNIT === 'doctor' && !!slotUnitSel && slotUnitSel !== APP_UNIT;
-  var edUnit = edOther ? slotUnitSel : APP_UNIT;
-  var edSchedule = edOther ? otherSlots.schedule || [] : slotSchedule;
-  function edSetSchedule(updater) {
-    if (edOther) {
-      setOtherSlots(p => {
-        var next = updater(p.schedule || []);
-        if (!next) return p;
-        return {
-          ...p,
-          schedule: next.slice().sort((a, b) => a.effectiveFrom < b.effectiveFrom ? -1 : 1),
-          dirty: true
-        };
-      });
-    } else {
-      slotEditIntentRef.current = true;
-      setSlotSchedule(prev => {
-        var next = updater(prev);
-        return next ? next.slice().sort((a, b) => a.effectiveFrom < b.effectiveFrom ? -1 : 1) : prev;
-      });
-    }
-  }
-  function edSlotsForDateStr(dk) {
-    var sc = edSchedule;
-    if (!sc || !sc.length) return edOther ? {} : slots;
-    var cur = sc[0].slots;
-    for (var v of sc) {
-      if (v.effectiveFrom <= dk) cur = v.slots;else break;
-    }
-    return cur || (edOther ? {} : slots);
-  }
-  async function loadOtherUnitSlots(unit) {
-    setOtherSlots({
-      unit,
-      schedule: null,
-      newSlotCounter: 1,
-      loading: true,
-      saving: false,
-      dirty: false,
-      loadedAt: ''
-    });
-    var r = await SB.getUnitSlots(unit);
-    if (!r || !r.ok) {
-      setOtherSlots({
-        unit,
-        schedule: null,
-        newSlotCounter: 1,
-        loading: false,
-        saving: false,
-        dirty: false,
-        loadedAt: ''
-      });
-      window.alert('クラウドから読み込めませんでした。通信状況をご確認ください。');
-      return;
-    }
-    var d = r.data || {};
-    var sc = Array.isArray(d.slotSchedule) && d.slotSchedule.length ? d.slotSchedule.filter(v => v && v.effectiveFrom && v.slots).map(v => ({
-      effectiveFrom: String(v.effectiveFrom),
-      slots: normalizeSlotsForV155(v.slots, unit)
-    })).sort((a, b) => a.effectiveFrom < b.effectiveFrom ? -1 : 1) : d.slots ? [{
-      effectiveFrom: '2000-01-01',
-      slots: normalizeSlotsForV155(d.slots, unit)
-    }] : [];
-    setOtherSlots({
-      unit,
-      schedule: sc,
-      newSlotCounter: d.newSlotCounter || 1,
-      loading: false,
-      saving: false,
-      dirty: false,
-      loadedAt: new Date().toISOString()
-    });
-    setSlotEditVer(null);
-    setEditSlotKey(null);
-    if (!sc.length) window.alert('この職種の診療枠がクラウドに見つかりませんでした。');
-  }
-  async function saveOtherUnitSlots() {
-    if (!edOther || !otherSlots.schedule || !otherSlots.schedule.length) return;
-    var unit = slotUnitSel;
-    var label = UNIT_LABELS[unit] || unit;
-    if (!window.confirm(label + 'の診療枠をクラウドに保存します。\n（' + label + 'の管理画面・スタッフ画面には、次に開いたときから反映されます）\nよろしいですか？')) return;
-    setOtherSlots(p => ({
-      ...p,
-      saving: true
-    }));
-    var cur = edSlotsForDateStr(y + '-' + String(m).padStart(2, '0') + '-01');
-    var ok = await SB.setUnitSlots(unit, {
-      slots: cur,
-      slotSchedule: otherSlots.schedule,
-      newSlotCounter: otherSlots.newSlotCounter
-    });
-    setOtherSlots(p => ({
-      ...p,
-      saving: false,
-      dirty: !ok
-    }));
-    window.alert(ok ? label + 'の診療枠をクラウドに保存しました。\n' + label + 'の画面を開いている人は、再読み込みすると反映されます。' : '保存に失敗しました。もう一度お試しください。');
-  }
-  function edEditVersionSlots() {
-    var sc = edSchedule || [];
-    var v = sc[getEditVerIdx()];
-    return v && v.slots || (edOther ? {} : slots);
-  }
-  var [slotCompare, setSlotCompare] = useState(null);
-  async function runSlotCompare() {
-    setSlotCompare({
-      loading: true
-    });
-    var out = {};
-    for (var u of ['doctor', 'nurse', 'clerk']) {
-      var r = await SB.getUnitSlots(u);
-      out[u] = r && r.ok ? r.data || null : null;
-    }
-    setSlotCompare({
-      loading: false,
-      data: out
-    });
-  }
-  function compareResolveSlots(d, yy, mm) {
-    if (!d) return null;
-    var dk = yy + '-' + String(mm).padStart(2, '0') + '-01';
-    var sc = d.slotSchedule;
-    if (Array.isArray(sc) && sc.length) {
-      var cur = sc[0].slots;
-      for (var v of sc) {
-        if (v.effectiveFrom <= dk) cur = v.slots;else break;
-      }
-      return cur || null;
-    }
-    return d.slots || null;
-  }
-  async function syncSlotTimesToDoctor() {
-    if (APP_UNIT !== 'doctor') return;
-    if (!slotCompare || slotCompare.loading || !slotCompare.data) {
-      window.alert('先に「🔍 3職種の診療枠を比較」を実行してください。');
-      return;
-    }
-    var doc = compareResolveSlots(slotCompare.data.doctor, y, m);
-    if (!doc) {
-      window.alert('ドクターの診療枠がクラウドから読み込めていません。');
-      return;
-    }
-    var docT = {};
-    var _loop6 = async function (dow) {
-      (doc[dow] || []).forEach(sl => {
-        var k = syncSlotKeyOf(sl);
-        if (!k || !sl.time) return;
-        if (!docT[dow]) docT[dow] = {};
-        if (docT[dow][k] === undefined) docT[dow][k] = sl.time;
-      });
-    };
-    for (var dow = 0; dow < 7; dow++) {
-      await _loop6(dow);
-    }
-    var plans = [];
-    var _loop7 = async function () {
-        var uLabel = UNIT_LABELS[unit] || unit;
-        var r = await SB.getUnitSlots(unit);
-        if (!r || !r.ok || !r.data) {
-          plans.push({
-            unit,
-            uLabel,
-            error: 'クラウドから読み込めませんでした'
-          });
-          return 0;
-        }
-        var d = r.data;
-        var sc = Array.isArray(d.slotSchedule) && d.slotSchedule.length ? d.slotSchedule.filter(v => v && v.effectiveFrom && v.slots).map(v => ({
-          effectiveFrom: String(v.effectiveFrom),
-          slots: v.slots
-        })).sort((a, b) => a.effectiveFrom < b.effectiveFrom ? -1 : 1) : d.slots ? [{
-          effectiveFrom: '2000-01-01',
-          slots: d.slots
-        }] : [];
-        if (!sc.length) {
-          plans.push({
-            unit,
-            uLabel,
-            error: '診療枠が見つかりませんでした'
-          });
-          return 0;
-        }
-        var dk = y + '-' + String(m).padStart(2, '0') + '-01';
-        var idx = 0;
-        sc.forEach((v, i) => {
-          if (v.effectiveFrom <= dk) idx = i;
-        });
-        var slotsObj = clonePlain(sc[idx].slots) || {};
-        var changed = [],
-          noMatch = [];
-        var _loop9 = async function (_dow) {
-          (slotsObj[_dow] || []).forEach(sl => {
-            if (!sl) return;
-            var k = syncSlotKeyOf(sl);
-            var t = k && docT[_dow] ? docT[_dow][k] : undefined;
-            if (!t) {
-              if (sl.label) noMatch.push(DAY_JP[_dow] + '曜 ' + sl.label);
-              return;
-            }
-            if (sl.time !== t) {
-              changed.push(DAY_JP[_dow] + '曜 ' + sl.label + '：' + (sl.time || '—') + ' → ' + t);
-              sl.time = t;
-            }
-          });
-        };
-        for (var _dow = 0; _dow < 7; _dow++) {
-          await _loop9(_dow);
-        }
-        plans.push({
-          unit,
-          uLabel,
-          d,
-          sc,
-          idx,
-          slotsObj,
-          changed,
-          noMatch
-        });
-      },
-      _ret6;
-    for (var unit of ['nurse', 'clerk']) {
-      _ret6 = await _loop7();
-      if (_ret6 === 0) continue;
-    }
-    var total = plans.reduce((n, p) => n + (p.changed && p.changed.length || 0), 0);
-    var errs = plans.filter(p => p.error).map(p => '・' + p.uLabel + '：' + p.error);
-    if (!total) {
-      window.alert('ナース・クラークの枠時刻は、すでにドクターと一致しています。' + (errs.length ? '\n' + errs.join('\n') : ''));
-      return;
-    }
-    var msg = '【診療枠の時刻をドクターに統一します】（' + y + '年' + m + '月に効いている版）\n\n' + plans.filter(p => !p.error).map(p => '■ ' + p.uLabel + '：' + (p.changed.length ? p.changed.length + '件\n　' + p.changed.join('\n　') : '変更なし（一致）')).join('\n') + (errs.length ? '\n' + errs.join('\n') : '') + '\n\n時刻だけを揃えます（コマの有無・名前・必要人数・シフト配置は変えません）。よろしいですか？';
-    if (!window.confirm(msg)) return;
-    var results = [];
-    var _loop8 = async function () {
-      if (p.error || !p.changed.length) return 1;
-      p.sc[p.idx] = {
-        effectiveFrom: p.sc[p.idx].effectiveFrom,
-        slots: normalizeSlotsForV155(p.slotsObj, p.unit)
-      };
-      var dk1 = y + '-' + String(m).padStart(2, '0') + '-01';
-      var ci = 0;
-      p.sc.forEach((v, i) => {
-        if (v.effectiveFrom <= dk1) ci = i;
-      });
-      var ok = await SB.setUnitSlots(p.unit, {
-        slots: p.sc[ci].slots,
-        slotSchedule: p.sc,
-        newSlotCounter: p.d && p.d.newSlotCounter || 1
-      });
-      results.push('・' + p.uLabel + '：' + (ok ? p.changed.length + '件の時刻を統一しました' : '保存に失敗しました（変更されていません）'));
-    };
-    for (var p of plans) {
-      if (await _loop8()) continue;
-    }
-    window.alert('【時刻の統一 結果】\n' + results.join('\n') + '\n\n※ナース・クラークの管理画面やスタッフ画面を開いている端末は、開き直すと反映されます。');
-    runSlotCompare();
-  }
-  function getEditVerIdx() {
-    var sc = edSchedule || [];
-    if (slotEditVer) {
-      var i = sc.findIndex(v => v.effectiveFrom === slotEditVer);
-      if (i >= 0) return i;
-    }
-    return effectiveVerIdxForMonth(sc, y, m);
-  }
-  function mutateEditVersion(updater) {
-    var idx = getEditVerIdx();
-    edSetSchedule(prev => {
-      var arr = (prev || []).map(v => ({
-        effectiveFrom: v.effectiveFrom,
-        slots: v.slots
-      }));
-      if (!arr[idx]) {
-        if (!edOther) slotEditIntentRef.current = false;
-        return null;
-      }
-      arr[idx] = {
-        effectiveFrom: arr[idx].effectiveFrom,
-        slots: normalizeSlotsForV155(updater(arr[idx].slots), edUnit)
-      };
-      return arr;
-    });
-  }
-  function createSlotVersionFrom(dateStr) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      window.alert('日付を YYYY-MM-DD 形式で入力してください。');
-      return;
-    }
-    var sc = edSchedule || [];
-    var existing = sc.findIndex(v => v.effectiveFrom === dateStr);
-    if (existing >= 0) {
-      setSlotEditVer(dateStr);
-      setShowNewVer(false);
-      setNewVerDate('');
-      return;
-    }
-    var baseSlots = edSlotsForDateStr(dateStr);
-    var newVer = {
-      effectiveFrom: dateStr,
-      slots: normalizeSlotsForV155(clonePlain(baseSlots), edUnit)
-    };
-    edSetSchedule(prev => {
-      var arr = (prev || []).map(v => ({
-        effectiveFrom: v.effectiveFrom,
-        slots: v.slots
-      }));
-      arr.push(newVer);
-      return arr;
-    });
-    setSlotEditVer(dateStr);
-    setShowNewVer(false);
-    setNewVerDate('');
-  }
-  function bulkRenameSlotLabels() {
-    var before = (window.prompt('置き換える前のコマ名を入力してください（部分一致・全曜日・全バージョンが対象）\n例: 午前外来') || '').trim();
-    if (!before) return;
-    var after = (window.prompt('置き換えた後のコマ名を入力してください\n「' + before + '」→ ?\n例: 朝外来') || '').trim();
-    if (!after || after === before) return;
-    var sc = edSchedule || [];
-    var n = 0;
-    var samples = [];
-    sc.forEach(v => {
-      Object.keys(v.slots || {}).forEach(k => {
-        (Array.isArray(v.slots[k]) ? v.slots[k] : []).forEach(s2 => {
-          var lb = String(s2.label || '');
-          if (lb.indexOf(before) >= 0) {
-            n++;
-            var nl = lb.split(before).join(after);
-            if (samples.indexOf(lb + ' → ' + nl) < 0) samples.push(lb + ' → ' + nl);
-          }
-        });
-      });
-    });
-    if (!n) {
-      window.alert('「' + before + '」を含むコマ名は見つかりませんでした。');
-      return;
-    }
-    if (!window.confirm('コマ名を一括で置き換えます（' + n + '件／全曜日・全バージョン）。\n\n' + samples.slice(0, 10).join('\n') + (samples.length > 10 ? '\n…ほか' : '') + '\n\n変わるのは画面に出る名前だけです（コマID・配置・必要人数・ベースシフトはそのまま）。\nよろしいですか？\n※スタッフに反映するには、このあと「いま公開する」を押してください。')) return;
-    edSetSchedule(prev => (prev || []).map(v => {
-      var ns = {
-        ...(v.slots || {})
-      };
-      Object.keys(ns).forEach(k => {
-        if (!Array.isArray(ns[k])) return;
-        ns[k] = ns[k].map(s2 => String(s2.label || '').indexOf(before) >= 0 ? {
-          ...s2,
-          label: String(s2.label).split(before).join(after)
-        } : s2);
-      });
-      return {
-        effectiveFrom: v.effectiveFrom,
-        slots: ns
-      };
-    }));
-    window.alert(n + '件のコマ名を置き換えました。\n「いま公開する」でスタッフ画面にも反映されます。');
-  }
-  function deleteSlotVersion(effFrom) {
-    var sc = edSchedule || [];
-    if (sc.length <= 1) {
-      window.alert('診療枠バージョンは最低1つ必要です。');
-      return;
-    }
-    if (!window.confirm('この診療枠バージョン（適用開始 ' + effFrom + '）を削除しますか？\nこの期間の日付は直前のバージョンの診療枠で表示されます。配置データ自体は削除しません。')) return;
-    edSetSchedule(prev => (prev || []).filter(v => v.effectiveFrom !== effFrom));
-    if (slotEditVer === effFrom) setSlotEditVer(null);
-  }
   var [newSlotCounter, setNewSlotCounter] = useState(() => saved?.newSlotCounter || 1);
-  var [addSlotDow, setAddSlotDow] = useState(null);
-  var [addSlotF, setAddSlotF] = useState({
-    label: '',
-    time: '',
-    h: '2.0',
-    colorId: 'blue',
-    type: 'out'
-  });
+  var [leavePicks, setLeavePicks] = useState({});
+  var [leaveTeamOf, setLeaveTeamOf] = useState(null);
   var [paidLeave, setPaidLeave] = useState(() => {
     var sv = loadLS();
     if (sv?.paidLeave) return sv.paidLeave;
@@ -11251,7 +10792,7 @@ function App() {
         _asgn2 = {},
         _tmps = {};
       var sidf = (a, b) => 'imp_' + a.replace(':', '') + '_' + b.replace(':', '');
-      var _loop0 = function () {
+      var _loop5 = function () {
         var code = P[_r2][0];
         if (!code) return 1;
         var id = c2i[code];
@@ -11287,7 +10828,7 @@ function App() {
         });
       };
       for (var _r2 = 2; _r2 < P.length; _r2++) {
-        if (_loop0()) continue;
+        if (_loop5()) continue;
       }
       var _slots2 = {};
       for (var d in sbd) _slots2[d] = Object.values(sbd[d]);
@@ -11426,6 +10967,13 @@ function App() {
       }
       hist = pruneShiftHistory([...additions, ...hist]);
       var statusPayload = null;
+      var book = (await readStaffBook()) || staffBook,
+        who = (code, from) => {
+          var w = PP.owners(book, code, from);
+          return w.length ? {
+            who: w
+          } : {};
+        };
       try {
         var st = await sbStatusList();
         if (st.ok) {
@@ -11436,7 +10984,8 @@ function App() {
             (statusPayload[r.staff_code] = statusPayload[r.staff_code] || []).push({
               status: r.status,
               from: isDormantStatus(r) ? '' : r.start_date,
-              to: r.end_date || ''
+              to: r.end_date || '',
+              ...who(r.staff_code, isDormantStatus(r) ? '' : r.start_date)
             });
           });
         }
@@ -11449,7 +10998,8 @@ function App() {
           (statusPayload[r.staff_code] = statusPayload[r.staff_code] || []).push({
             status: r.status,
             from: r.start_date || '',
-            to: r.end_date || ''
+            to: r.end_date || '',
+            ...who(r.staff_code, r.start_date)
           });
         });
       }
@@ -11535,7 +11085,7 @@ function App() {
         };
         var any = false;
         ['A', 'B'].forEach(p => {
-          [1, 2, 3, 4, 5, 6].forEach(dow => {
+          DOWS().forEach(dow => {
             var seen = {},
               list = [];
             (slots[dow] || []).forEach(sl => {
@@ -11811,7 +11361,7 @@ function App() {
     if (raw.data && typeof raw.data === 'object' && (raw.data.asgn || raw.data.slots || raw.data.staff || raw.data.restoreData || raw.data[unit])) return snapshotPayloadForCurrentUnit(raw.data);
     if (raw.restoreData && typeof raw.restoreData === 'object' && (raw.restoreData.asgn || raw.restoreData.slots || raw.restoreData.staff || raw.restoreData[unit])) return snapshotPayloadForCurrentUnit(raw.restoreData);
     if (raw.asgn) return raw;
-    var _loop1 = function () {
+    var _loop6 = function () {
         if (raw[k] && typeof raw[k] === 'object' && (raw[k].asgn || raw[k].slots || raw[k].staff)) {
           var _merged = {
             ...raw[k]
@@ -11827,10 +11377,10 @@ function App() {
           };
         }
       },
-      _ret7;
+      _ret5;
     for (var k of ['doctor', 'nurse', 'clerk']) {
-      _ret7 = _loop1();
-      if (_ret7) return _ret7.v;
+      _ret5 = _loop6();
+      if (_ret5) return _ret5.v;
     }
     return raw;
   }
@@ -12264,7 +11814,7 @@ function App() {
       }));
     }
   }
-  var dates = useMemo(() => getWorkDates(y, m), [y, m]);
+  var dates = useMemo(() => getWorkDates(y, m), [y, m, slotSchedule]);
   useEffect(() => {
     if (APP_UNIT !== 'doctor') return;
     var list = [];
@@ -12291,7 +11841,7 @@ function App() {
       var daySlots = slots[dow] || [];
       var reqBySlot = {};
       daySlots.forEach(sl => {
-        reqBySlot[sl.id] = weeklyReq[dow]?.[sl.id] ?? 1;
+        reqBySlot[sl.id] = sl.need ?? weeklyReq[dow]?.[sl.id] ?? 1;
       });
       return {
         dk: tdk(d),
@@ -12528,6 +12078,8 @@ function App() {
         dow = d.getDay();
       var mr = snap(monthlyReqPDF[dk]);
       if (mr[slotId] != null) return Number(mr[slotId]) || 0;
+      var own = ((isSnapshot ? slotsPDF : resolveDaySlots(dk, slots))[dow] || []).find(x => x.id === slotId);
+      if (own && own.need != null) return own.need;
       var wr = snap(weeklyReqPDF[dow]);
       if (wr[slotId] != null) return Number(wr[slotId]) || 0;
       return 1;
@@ -12539,11 +12091,7 @@ function App() {
     var dataPlace = [CLINIC_LABEL || 'clinic未指定', APP_UNIT_LABEL || APP_UNIT || 'unit未指定'].filter(Boolean).join(' / ');
     var calHtml = '';
     allWeeks.forEach(wk => {
-      var cells = [],
-        fd = wk[0].getDay();
-      for (var i = 1; i < fd; i++) cells.push(null);
-      wk.forEach(d => cells.push(d));
-      while (cells.length < 6) cells.push(null);
+      var cells = weekCells(wk, allDates);
       calHtml += '<tr>';
       cells.forEach(d => {
         if (!d) {
@@ -12648,7 +12196,7 @@ table{border-collapse:collapse;width:100%;table-layout:fixed}th{background:#fff;
 <div class="sub">保存先: ${dataPlace}　／　印刷日: ${new Date().toLocaleDateString('ja-JP')}　／　シフト作成: ${shiftMade ? fmtStamp(shiftMade) : '—'}　／　版: ${APP_VERSION}</div>
 ${snapLine}
 <div class="warn">${warnText}</div>
-<table><thead><tr><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th><th>土</th></tr></thead><tbody>${calHtml}</tbody></table>
+<table><thead><tr>${weekHead(allDates).map(x => '<th>' + x + '</th>').join('')}</tr></thead><tbody>${calHtml}</tbody></table>
 <script>/* v285: A4 1枚ぴったりに自動調整。実際の高さを測り、1枚に収まる最大の大きさを二分探索で決める。
    ★縮小に transform:scale は使えない: Chrome は改ページを「変形前の座標」で決めるため、見た目が収まっていても
      途中でページが割れる（v284の不具合の真因）。zoom はレイアウト自体を縮めるので改ページも正しくなる。
@@ -12703,7 +12251,7 @@ ${snapLine}
       return !!(t && ['off', 'paid', 'paid_am', 'paid_pm'].indexOf(t.type) >= 0);
     }
     function sessionKeyOf(sl) {
-      var lab = sl.label || '',
+      var lab = sl.label0 || sl.label || '',
         b = sl.baseSlotId || '';
       if (/夜外来/.test(lab) || b === 'pm2' || b === 'pm_out') return '夜';
       if (/昼外来|午後外来/.test(lab) || b === 'pm1') return '昼';
@@ -13877,7 +13425,7 @@ ${bodyHtml}
   }
   function anesSurgSlots(dk) {
     var dow = new Date(dk + 'T00:00:00').getDay();
-    return (resolveDaySlots(dk, slots)[dow] || []).filter(sl => sl && (sl.type === 'surg' || String(sl.label || '').indexOf('手術') >= 0));
+    return (resolveDaySlots(dk, slots)[dow] || []).filter(sl => sl && (sl.type === 'surg' || String(sl.label0 || sl.label || '').indexOf('手術') >= 0));
   }
   function anesPlaced(dk, slotId) {
     var ex = manualExclusions[dk]?.[slotId] || [];
@@ -14466,12 +14014,24 @@ ${bodyHtml}
       };
     });
   }
+  function plUses(sid) {
+    return tcStaffUses({
+      paidLeave,
+      tmps
+    }, sid, APP_UNIT + '_' + sid, leavePicks, leaveTeamOf);
+  }
+  function plHist(sid) {
+    return plUses(sid).uses;
+  }
+  var plAskText = tcAskText,
+    plAskNote = tcAskNote;
   function plStatusFor(s, extraUses) {
     var pl = paidLeave[s && s.id] || {
-      granted: 0,
-      history: []
-    };
-    var uses = extraUses ? [...(pl.history || []), ...extraUses] : pl.history || [];
+        granted: 0,
+        history: []
+      },
+      hist = plHist(s && s.id);
+    var uses = extraUses ? [...hist, ...extraUses] : hist;
     if (s && s.hireDate) return plLegalStatus(s, uses);
     var used = uses.reduce((a, u) => a + (u && u.unit === 'full' ? 1 : 0.5), 0);
     return {
@@ -14579,9 +14139,49 @@ ${bodyHtml}
       }
     }, "例：駅前でも勤務するが給与上はいぐちへ合算する場合は「給与上の所属＝いぐち」「勤務可能＝駅前＋いぐち」にします。"));
   }
+  function freshStaffId() {
+    var used = [nid - 1, ...staff.map(s => +s.id), ...Object.keys(paidLeave || {}).map(Number)];
+    Object.values(asgn || {}).forEach(m => Object.values(m || {}).forEach(l => (l || []).forEach(x => used.push(+x))));
+    return Math.max(9, ...used.filter(Number.isFinite)) + 1;
+  }
+  function sameOnRename(s, next) {
+    if (!PP.renamed(s, next)) return true;
+    return window.confirm('名前を「' + (s.fullName || s.name) + '」から「' + (next.fullName || next.name) + '」に変えます。\n改姓や書きまちがいの直しなど、同じ人なら「OK」を押してください。\n\n別の人のときは「キャンセル」を押し、「スタッフを追加」で新しく登録してください。前の人の打刻や有休を、引き継がないようにするためです。');
+  }
+  async function noteRename(s, next) {
+    if (!PP.renamed(s, next)) return;
+    try {
+      var now = ((await tcRead('?select=id,data&id=eq.tc_settings'))[0] || {}).data || {},
+        _m2 = {
+          links: [],
+          renames: [],
+          ...now.same
+        },
+        why = '名簿で名前を直したときに、同じ人と確かめた';
+      await tcSave([{
+        id: 'tc_settings',
+        data: {
+          ...now,
+          same: {
+            ..._m2,
+            renames: [..._m2.renames, {
+              key: APP_UNIT + '_' + s.id,
+              was: s.fullName || s.name,
+              now: next.fullName || next.name,
+              why,
+              at: new Date().toISOString()
+            }]
+          },
+          changeReason: why
+        }
+      }], {
+        tc_settings: now
+      });
+    } catch (e) {}
+  }
   async function doAdd() {
     if (!addF.name.trim()) return;
-    var newId = nid;
+    var newId = freshStaffId();
     var cond = addF.cond || defaultCond();
     var notes = condToNotes(cond);
     var _ac = (addF.code || '').replace(/\D/g, '');
@@ -14610,7 +14210,7 @@ ${bodyHtml}
     };
     setStaff(nextStaff);
     setPaidLeave(nextPaidLeave);
-    setNid(n => n + 1);
+    setNid(newId + 1);
     setAddF({
       name: '',
       cond: defaultCond(),
@@ -14717,9 +14317,9 @@ ${bodyHtml}
       cond = s.cond;
       memo = s.memo || '';
     } else {
-      var _m2 = notesToCond(s.notes);
-      cond = _m2.cond;
-      memo = _m2.memo;
+      var _m3 = notesToCond(s.notes);
+      cond = _m3.cond;
+      memo = _m3.memo;
     }
     setEid(s.id);
     setEf({
@@ -14784,6 +14384,9 @@ ${bodyHtml}
         hireDate: bf.hireDate || ''
       };
     });
+    var _was = staff.find(s => s.id === bid),
+      _next = nextStaff.find(s => s.id === bid);
+    if (!sameOnRename(_was, _next)) return;
     setStaff(nextStaff);
     if (eid === bid && ef) {
       var cond = {
@@ -14804,6 +14407,7 @@ ${bodyHtml}
     }
     setBid(null);
     var r = await saveStaffMasterToCloud(nextStaff, paidLeave);
+    if (r.ok) await noteRename(_was, _next);
     if (r.ok) alert('基本情報をクラウドに保存しました。');else alert('画面上は保存しましたが、クラウド保存に失敗しました。\n' + (r.error || ''));
   }
   async function svEdit() {
@@ -14834,9 +14438,13 @@ ${bodyHtml}
         coordFull: !!(ef.coord && ef.coordFull)
       };
     });
+    var _was = staff.find(s => s.id === eid),
+      _next = nextStaff.find(s => s.id === eid);
+    if (!sameOnRename(_was, _next)) return;
     setStaff(nextStaff);
     setEid(null);
     var r = await saveStaffMasterToCloud(nextStaff, paidLeave);
+    if (r.ok) await noteRename(_was, _next);
     if (r.ok) alert('スタッフ設定をクラウドに保存しました。\n他の端末でもこの設定を読み込めます。');else alert('画面上のスタッフ設定は保存しましたが、クラウド保存に失敗しました。\n' + (r.error || ''));
   }
   function autoFillHours() {
@@ -14856,12 +14464,12 @@ ${bodyHtml}
           if (isInactiveInWeek(s.id, weekDates)) return;
           var wTotal = weekHours(s.id, weekDates, next, manualExclusions, slots);
           if (wTotal >= wh.min) return;
-          var _loop10 = function () {
+          var _loop7 = function () {
             if (wTotal >= wh.min) return 1;
             var dk = tdk(d);
             var dow = d.getDay();
             var daySlots = slots[dow] || [];
-            var _loop11 = function (slot) {
+            var _loop8 = function (slot) {
                 if (wTotal >= wh.min) return 0;
                 var curIds = next[dk]?.[slot.id] || [];
                 if (curIds.includes(s.id)) return 1;
@@ -14878,15 +14486,15 @@ ${bodyHtml}
                 next[dk][slot.id] = [...next[dk][slot.id], s.id];
                 wTotal += sh;
               },
-              _ret8;
+              _ret6;
             for (var slot of daySlots) {
-              _ret8 = _loop11(slot);
-              if (_ret8 === 0) break;
-              if (_ret8 === 1) continue;
+              _ret6 = _loop8(slot);
+              if (_ret6 === 0) break;
+              if (_ret6 === 1) continue;
             }
           };
           for (var d of weekDates) {
-            if (_loop10()) break;
+            if (_loop7()) break;
           }
         });
       });
@@ -14895,173 +14503,12 @@ ${bodyHtml}
     setTimeout(() => setAsgn(prev => fillFulltimeMinHours(prev)), 0);
     setHasManualEdits(true);
   }
-  function calcHoursFromTime(timeStr) {
-    if (!timeStr) return null;
-    var normalized = normSlotTimeText(timeStr);
-    var m = normalized.match(/(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})/);
-    if (!m) return null;
-    var start = parseInt(m[1]) * 60 + parseInt(m[2]);
-    var end = parseInt(m[3]) * 60 + parseInt(m[4]);
-    var diff = (end - start) / 60;
-    return diff > 0 ? Math.round(diff * 10) / 10 : null;
-  }
-  function startEditSlot(dow, slotId) {
-    var slot = (edEditVersionSlots()[dow] || []).find(s => s.id === slotId);
-    if (!slot) return;
-    setEditSlotKey({
-      dow,
-      slotId
-    });
-    setEditSlotF({
-      label: slot.label,
-      time: slot.time,
-      h: slot.h,
-      colorId: slot.colorId || (slot.type === 'surg' ? 'pink' : 'blue')
-    });
-  }
-  function saveSlot() {
-    if (!editSlotKey) return;
-    var {
-      dow,
-      slotId
-    } = editSlotKey;
-    var autoH = calcHoursFromTime(editSlotF.time);
-    var canonT = canonSlotTime(editSlotF.time);
-    var finalF = {
-      ...editSlotF,
-      time: canonT,
-      ...(autoH != null ? {
-        h: autoH
-      } : {})
-    };
-    var before = (edEditVersionSlots()[dow] || []).find(s => s.id === slotId);
-    var timeChanged = !!before && String(before.time || '') !== String(canonT || '');
-    mutateEditVersion(p => {
-      var arr = (p[dow] || []).map(s => s.id === slotId ? {
-        ...s,
-        ...finalF
-      } : s);
-      return {
-        ...p,
-        [dow]: timeChanged ? sortSlotsByStart(arr) : arr
-      };
-    });
-    setEditSlotKey(null);
-  }
-  function cancelEditSlot() {
-    setEditSlotKey(null);
-  }
-  function openAddSlot(dow) {
-    setAddSlotDow(dow);
-    setAddSlotF({
-      label: '',
-      time: '',
-      h: '2.0',
-      colorId: 'blue',
-      type: 'out'
-    });
-    setEditSlotKey(null);
-  }
-  function saveNewSlot() {
-    if (!addSlotF.label.trim()) return;
-    var counter = edOther ? otherSlots.newSlotCounter || 1 : newSlotCounter;
-    var id = 'custom_' + counter + '_dow' + addSlotDow;
-    var autoH = calcHoursFromTime(addSlotF.time);
-    var h = autoH != null ? autoH : parseFloat(addSlotF.h) || 2.0;
-    var newSlot = {
-      id,
-      label: addSlotF.label.trim(),
-      time: canonSlotTime(addSlotF.time),
-      type: addSlotF.type || 'out',
-      h: h,
-      colorId: addSlotF.colorId || 'blue'
-    };
-    mutateEditVersion(p => ({
-      ...p,
-      [addSlotDow]: sortSlotsByStart([...(p[addSlotDow] || []), newSlot])
-    }));
-    if (edOther) {
-      setOtherSlots(p => ({
-        ...p,
-        newSlotCounter: (p.newSlotCounter || 1) + 1,
-        dirty: true
-      }));
-    } else {
-      setWeeklyReq(p => ({
-        ...p,
-        [addSlotDow]: {
-          ...(p[addSlotDow] || {}),
-          [id]: 1
-        }
-      }));
-      setNewSlotCounter(n => n + 1);
-    }
-    setAddSlotDow(null);
-  }
-  function deleteSlot(dow, slotId) {
-    var sc = edSchedule || [];
-    var idx = getEditVerIdx();
-    var from = sc[idx]?.effectiveFrom || '2000-01-01';
-    var to = sc[idx + 1]?.effectiveFrom || '9999-12-31';
-    var inRange = dk => dk >= from && dk < to;
-    var rangeLabel = from + (sc[idx + 1] ? ' 〜 ' + to + ' の前日' : ' 以降');
-    if (edOther) {
-      var unitLabel = UNIT_LABELS[slotUnitSel] || slotUnitSel;
-      if (!window.confirm('このコマを削除しますか？\n' + unitLabel + 'の診療枠（適用: ' + rangeLabel + '）から削除します。\n\n※' + unitLabel + 'のシフト表では、このコマの行が表示されなくなります（すでに入っていた人の記録は' + unitLabel + '側のデータに残りますが、表示されなくなります）。\n※ドクター自身のシフト・配置には影響しません。')) return;
-      mutateEditVersion(p => ({
-        ...p,
-        [dow]: (p[dow] || []).filter(s => s.id !== slotId)
-      }));
-      if (editSlotKey?.slotId === slotId) setEditSlotKey(null);
-      return;
-    }
-    var hasAsgn = Object.entries(asgn || {}).some(([dk, sm]) => inRange(dk) && (sm[slotId] || []).length > 0);
-    if (!window.confirm('このコマを削除しますか？\n対象バージョン（適用: ' + rangeLabel + '）から削除します。' + (hasAsgn ? '\n\n⚠ この期間には既にこのコマへの配置があります。該当期間の配置も削除されます。' : '\n割当済みのデータも削除されます。'))) return;
-    mutateEditVersion(p => ({
-      ...p,
-      [dow]: (p[dow] || []).filter(s => s.id !== slotId)
-    }));
-    var survivesElsewhere = sc.some((v, i) => i !== idx && (v.slots?.[dow] || []).some(s => s.id === slotId));
-    if (!survivesElsewhere) {
-      setWeeklyReq(obj => {
-        var n = {
-          ...obj
-        };
-        if (n[dow]) {
-          var d2 = {
-            ...n[dow]
-          };
-          delete d2[slotId];
-          n[dow] = d2;
-        }
-        return n;
-      });
-    }
-    var cleanRanged = p => {
-      var n = {};
-      Object.entries(p || {}).forEach(([dk, s2]) => {
-        if (inRange(dk)) {
-          var d2 = {
-            ...s2
-          };
-          delete d2[slotId];
-          n[dk] = d2;
-        } else n[dk] = s2;
-      });
-      return n;
-    };
-    setMonthlyReq(cleanRanged);
-    setAsgn(cleanRanged);
-    setManualExclusions(cleanRanged);
-    if (editSlotKey?.slotId === slotId) setEditSlotKey(null);
-  }
   function getReq(dk, slotId) {
     var dow = new Date(dk).getDay();
-    if (APP_UNIT !== 'doctor') {
-      var _sl = (resolveDaySlots(dk, slots)[dow] || []).find(x => x.id === slotId);
-      if (_sl && isUnusedRoomSlotForUnit(_sl)) return 0;
-    }
+    var _sl = (resolveDaySlots(dk, slots)[dow] || []).find(x => x.id === slotId);
+    if (_sl && isUnusedRoomSlotForUnit(_sl)) return 0;
     if (monthlyReq[dk]?.[slotId] !== undefined) return monthlyReq[dk][slotId];
+    if (_sl && _sl.need != null) return _sl.need;
     return weeklyReq[dow]?.[slotId] ?? 1;
   }
   function adjMonthReq(dk, slotId, delta) {
@@ -15145,16 +14592,16 @@ ${bodyHtml}
     var _offOnDay = (sid, dk) => {
       var s = staff.find(x => x.id === sid);
       var rows = s && s.code ? _rowsByCode[s.code] : null;
-      return !!(rows && rows.some(r => statusCoversDay(r, dk)));
+      return !!(rows && rows.some(r => statusCoversDay(r, dk) && statusOfHim(s, r)));
     };
     var _monthDks = dates.map(d => tdk(d)).filter(dk => !isClosedDay(dk));
     var _inactiveCodes = new Set();
     staff.forEach(s => {
-      if (s && s.code && _rowsByCode[s.code] && _monthDks.length && _monthDks.every(dk => _offOnDay(s.id, dk))) _inactiveCodes.add(s.code);
+      if (s && s.code && _rowsByCode[s.code] && _monthDks.length && _monthDks.every(dk => _offOnDay(s.id, dk))) _inactiveCodes.add(s.id);
     });
     var _isInactiveId = sid => {
       var s = staff.find(x => x.id === sid);
-      return !!(s && s.code && _inactiveCodes.has(s.code));
+      return !!(s && _inactiveCodes.has(s.id));
     };
     var _tmpsForAI = {
       ...(tmps || {})
@@ -15393,7 +14840,7 @@ ${bodyHtml}
         });
         if (candidates.length === 0) return;
         candidates.sort((a, b) => a.priority - b.priority || a.dow - b.dow);
-        var _loop12 = function () {
+        var _loop9 = function () {
             if (wTotal >= wh.min) return 0;
             var {
               dk,
@@ -15456,11 +14903,11 @@ ${bodyHtml}
             na[dk][slot.id] = [...na[dk][slot.id], ft.id];
             wTotal += sh;
           },
-          _ret9;
+          _ret7;
         for (var c of candidates) {
-          _ret9 = _loop12();
-          if (_ret9 === 0) break;
-          if (_ret9 === 1) continue;
+          _ret7 = _loop9();
+          if (_ret7 === 0) break;
+          if (_ret7 === 1) continue;
         }
       });
     });
@@ -15663,7 +15110,7 @@ ${bodyHtml}
         var guard = 0;
         while (activeCount(dk, B.id) < reqB && guard++ < 10) {
           var moved = false;
-          var _loop13 = function (A) {
+          var _loop0 = function (A) {
               if (A.id === B.id) return 0;
               if (A.type !== B.type) return 0;
               if (activeCount(dk, A.id) <= getReq(dk, A.id)) return 0;
@@ -15696,11 +15143,11 @@ ${bodyHtml}
                 return 1;
               }
             },
-            _ret0;
+            _ret8;
           for (var A of daySlots) {
-            _ret0 = _loop13(A);
-            if (_ret0 === 0) continue;
-            if (_ret0 === 1) break;
+            _ret8 = _loop0(A);
+            if (_ret8 === 0) continue;
+            if (_ret8 === 1) break;
           }
           if (!moved) break;
         }
@@ -15866,11 +15313,11 @@ ${bodyHtml}
       daySlots.forEach(B => {
         if (getReq(dk, B.id) <= 0) return;
         var guard = 0;
-        var _loop14 = function () {
+        var _loop1 = function () {
             var gap = gapOf(dk, B, dow);
             if (!gap) return 0;
             var filled = false;
-            var _loop15 = function () {
+            var _loop10 = function () {
                 if (A.id === B.id || A.type !== B.type) return 0;
                 if (activeCount(dk, A.id) <= getReq(dk, A.id)) return 0;
                 var cand = activeIds(dk, A.id).find(sid => !(na[dk][B.id] || []).includes(sid) && canCoverBand(dk, sid, B, dow, gap.s, gap.e));
@@ -15891,11 +15338,11 @@ ${bodyHtml}
                   }
                 }
               },
-              _ret10;
+              _ret0;
             for (var A of daySlots) {
-              _ret10 = _loop15();
-              if (_ret10 === 0) continue;
-              if (_ret10 === 1) break;
+              _ret0 = _loop10();
+              if (_ret0 === 0) continue;
+              if (_ret0 === 1) break;
             }
             if (filled) return 1;
             var working = sid => Object.values(na[dk] || {}).some(ids => (ids || []).includes(sid));
@@ -15911,7 +15358,7 @@ ${bodyHtml}
               filled = true;
               return 1;
             }
-            var _loop16 = function (_A) {
+            var _loop11 = function (_A) {
                 if (_A.id === B.id || _A.type !== B.type) return 0;
                 if (activeCount(dk, _A.id) <= 1) return 0;
                 var cand = activeIds(dk, _A.id).find(sid => {
@@ -15936,19 +15383,19 @@ ${bodyHtml}
                   return 1;
                 }
               },
-              _ret11;
+              _ret1;
             for (var _A of daySlots) {
-              _ret11 = _loop16(_A);
-              if (_ret11 === 0) continue;
-              if (_ret11 === 1) break;
+              _ret1 = _loop11(_A);
+              if (_ret1 === 0) continue;
+              if (_ret1 === 1) break;
             }
             if (!filled) return 0;
           },
-          _ret1;
+          _ret9;
         while (guard++ < 8) {
-          _ret1 = _loop14();
-          if (_ret1 === 0) break;
-          if (_ret1 === 1) continue;
+          _ret9 = _loop1();
+          if (_ret9 === 0) break;
+          if (_ret9 === 1) continue;
         }
       });
     });
@@ -15986,7 +15433,7 @@ ${bodyHtml}
       var daySlots = slots[dow] || [];
       staff.forEach(s => {
         var g = 0;
-        var _loop17 = function () {
+        var _loop12 = function () {
             var mine = daySlots.filter(sl => activeIds(dk, sl.id).includes(s.id));
             if (mine.length <= 1) return 0;
             var cand = mine.filter(sl => !wouldGap(dk, sl, dow, s.id));
@@ -16005,17 +15452,17 @@ ${bodyHtml}
             cand.sort((a, b) => score(b) - score(a));
             drop(dk, cand[0].id, s.id);
           },
-          _ret12;
+          _ret10;
         while (dh(dk, s.id) > DAILY_LIMIT && g++ < 12) {
-          _ret12 = _loop17();
-          if (_ret12 === 0) break;
+          _ret10 = _loop12();
+          if (_ret10 === 0) break;
         }
       });
       var guard = 0,
         changed = true;
       while (changed && guard++ < 40) {
         changed = false;
-        var _loop18 = function (B) {
+        var _loop13 = function (B) {
             var req = getReq(dk, B.id);
             if (activeCount(dk, B.id) <= req) return 0;
             var cands = activeIds(dk, B.id).filter(sid => numSlots(dk, dow, sid) > 1 && !wouldGap(dk, B, dow, sid));
@@ -16037,10 +15484,10 @@ ${bodyHtml}
             drop(dk, B.id, safe[0]);
             changed = true;
           },
-          _ret13;
+          _ret11;
         for (var B of daySlots) {
-          _ret13 = _loop18(B);
-          if (_ret13 === 0) continue;
+          _ret11 = _loop13(B);
+          if (_ret11 === 0) continue;
         }
       }
     });
@@ -16075,18 +15522,18 @@ ${bodyHtml}
       while (improved && guard++ < 60) {
         improved = false;
         for (var i = 0; i < daySlots.length && !improved; i++) {
-          var _loop19 = function () {
+          var _loop14 = function () {
               var A = daySlots[i],
                 B = daySlots[j];
               if (A.id === B.id) return 0;
               if (A.type !== B.type) return 0;
               var aIds = (na[dk][A.id] || []).filter(sid => !isOffOrExcl(dk, A.id, sid));
               var bIds = (na[dk][B.id] || []).filter(sid => !isOffOrExcl(dk, B.id, sid));
-              var _loop20 = function (x) {
+              var _loop15 = function (x) {
                   if ((na[dk][B.id] || []).includes(x)) return 0;
                   var sx = staff.find(s => s.id === x);
                   if (!sx || isBaseOnly(sx) || !canCoverSlot(sx, B, dow)) return 0;
-                  var _loop21 = function (_y) {
+                  var _loop16 = function (_y) {
                       if (_y === x) return 0;
                       if ((na[dk][A.id] || []).includes(_y)) return 0;
                       var sy = staff.find(s => s.id === _y);
@@ -16104,7 +15551,7 @@ ${bodyHtml}
                       if (after < before - 1e-6) {
                         var wkOK = true;
                         if (week.length > 0) {
-                          var _loop22 = function (sid) {
+                          var _loop17 = function (sid) {
                             var so = sid === x ? sx : sy;
                             var wh = parseWeeklyHours(so.notes);
                             if (wh && wh.max > 0) {
@@ -16116,7 +15563,7 @@ ${bodyHtml}
                             }
                           };
                           for (var sid of [x, _y]) {
-                            if (_loop22(sid)) break;
+                            if (_loop17(sid)) break;
                           }
                         }
                         if (wkOK) {
@@ -16127,25 +15574,25 @@ ${bodyHtml}
                         }
                       }
                     },
-                    _ret16;
+                    _ret14;
                   for (var _y of bIds) {
-                    _ret16 = _loop21(_y);
-                    if (_ret16 === 0) continue;
-                    if (_ret16 === 1) break;
+                    _ret14 = _loop16(_y);
+                    if (_ret14 === 0) continue;
+                    if (_ret14 === 1) break;
                   }
                   if (improved) return 1;
                 },
-                _ret15;
+                _ret13;
               for (var x of aIds) {
-                _ret15 = _loop20(x);
-                if (_ret15 === 0) continue;
-                if (_ret15 === 1) break;
+                _ret13 = _loop15(x);
+                if (_ret13 === 0) continue;
+                if (_ret13 === 1) break;
               }
             },
-            _ret14;
+            _ret12;
           for (var j = 0; j < daySlots.length && !improved; j++) {
-            _ret14 = _loop19();
-            if (_ret14 === 0) continue;
+            _ret12 = _loop14();
+            if (_ret12 === 0) continue;
           }
         }
       }
@@ -16249,11 +15696,11 @@ ${bodyHtml}
           for (var A of daySlots) {
             if (A.id === B.id) continue;
             var aWasCovered = !slotGap(na[dk], dk, A, dow);
-            var _loop23 = function (Y) {
+            var _loop18 = function (Y) {
                 if (isBaseOnly(sObj(Y)) || (na[dk][B.id] || []).includes(Y) || !skillOK(Y, B)) return 0;
                 var pY = staffPresenceInSlot(sObj(Y), B, dow, na[dk], manualExclusions[dk]);
                 if (!(pY && pY.s <= gap.s && pY.e >= gap.e)) return 0;
-                var _loop24 = function (X) {
+                var _loop19 = function (X) {
                     if (X === Y || isBaseOnly(sObj(X)) || (na[dk][A.id] || []).includes(X) || !skillOK(X, A)) return 0;
                     var newA = (na[dk][A.id] || []).map(z => z === Y ? X : z);
                     var newB = (na[dk][B.id] || []).map(z => z === X ? Y : z);
@@ -16274,19 +15721,19 @@ ${bodyHtml}
                       return 1;
                     }
                   },
-                  _ret18;
+                  _ret16;
                 for (var X of activeIds(dk, B.id)) {
-                  _ret18 = _loop24(X);
-                  if (_ret18 === 0) continue;
-                  if (_ret18 === 1) break;
+                  _ret16 = _loop19(X);
+                  if (_ret16 === 0) continue;
+                  if (_ret16 === 1) break;
                 }
                 if (done) return 1;
               },
-              _ret17;
+              _ret15;
             for (var Y of activeIds(dk, A.id)) {
-              _ret17 = _loop23(Y);
-              if (_ret17 === 0) continue;
-              if (_ret17 === 1) break;
+              _ret15 = _loop18(Y);
+              if (_ret15 === 0) continue;
+              if (_ret15 === 1) break;
             }
             if (done) break;
           }
@@ -16570,7 +16017,7 @@ ${bodyHtml}
       return false;
     }
   }
-  var staffDates = useMemo(() => getWorkDates(staffY, staffM), [staffY, staffM]);
+  var staffDates = useMemo(() => getWorkDates(staffY, staffM), [staffY, staffM, slotSchedule]);
   var staffWeeks = useMemo(() => groupByWeek(staffDates), [staffDates]);
   var staffTodayKey = useMemo(() => {
     var now = new Date(),
@@ -16590,14 +16037,24 @@ ${bodyHtml}
   var staffMonthPendingAt = pendingStateAt(pendingMonths, staffY, staffM);
   var [staffShiftView, setStaffShiftView] = useState(() => loadStaffView());
   var staffHolidays = useMemo(() => getJapaneseHolidays(staffY), [staffY]);
-  var staffMyPL = useMemo(() => paidLeave[staffMyId] || {
-    granted: 0,
-    history: []
-  }, [paidLeave, staffMyId]);
+  var staffMyPL = useMemo(() => {
+    var p = paidLeave[staffMyId] || {
+      granted: 0,
+      history: []
+    };
+    var q = plUses(staffMyId);
+    return {
+      ...p,
+      history: q.uses,
+      ask: q.ask,
+      days: q.days,
+      unknown: !!q.unknown
+    };
+  }, [paidLeave, staffMyId, tmps, leavePicks, leaveTeamOf]);
   var staffUsed = useMemo(() => {
     var hist = staffMyPL.history || [];
     var adminUsed = hist.reduce((s, r) => s + (r.unit === 'full' ? 1 : 0.5), 0);
-    var histDk = new Set(hist.map(r => r.dk));
+    var histDk = new Set(staffMyPL.days);
     var portalUsed = 0;
     Object.entries(requests || {}).forEach(([dk, dayMap]) => {
       if (histDk.has(dk)) return;
@@ -16611,7 +16068,7 @@ ${bodyHtml}
     var me = (staff || []).find(x => x.id === staffMyId);
     if (me && me.hireDate) {
       var hist = staffMyPL.history || [];
-      var histDk = new Set(hist.map(r => r.dk));
+      var histDk = new Set(staffMyPL.days);
       var extra = [];
       Object.entries(requests || {}).forEach(([dk, dayMap]) => {
         if (histDk.has(dk)) return;
@@ -16681,7 +16138,7 @@ ${bodyHtml}
     if (!tmpType || !slot) return false;
     if (tmpType === 'off' || tmpType === 'paid') return true;
     var id = slot.id || '',
-      label = slot.label || '';
+      label = slot.label0 || slot.label || '';
     if (tmpType === 'paid_am') return ['am_out', 'am_surg', 'surg'].includes(id) || label.includes('午前');
     if (tmpType === 'paid_pm') return ['pm_surg', 'pm_out', 'pm1', 'pm2'].includes(id) || label.includes('午後') || label.includes('昼') || label.includes('夜');
     return false;
@@ -17564,7 +17021,7 @@ ${bodyHtml}
     if (v === 'check') return openCheckPanel(setShowStaffCheck, false);
     if (v === 'avail') return openCheckPanel(setShowAvailPanel, false);
     if (['paid', 'wish', 'msg', 'timecard'].includes(v)) return openRequestSection(v);
-    if ((v === 'ref' || v === 'closure') && APP_UNIT !== 'doctor') {
+    if (v === 'closure' && APP_UNIT !== 'doctor') {
       if (hasUnpublished && !window.confirm('ドクターの画面に切りかえて開きます。\nまだ公開していない変更があります（下書きは自動で保存されています）。\n切りかえてよろしいですか？')) return;
       location.replace(location.pathname + '?' + (APP_CLINIC ? 'clinic=' + APP_CLINIC + '&' : '') + 'unit=doctor&go=' + v);
       return;
@@ -17602,6 +17059,14 @@ ${bodyHtml}
     c.total = c.paid + c.wish + c.msg + c.timecard;
     return c;
   }
+  var leaveLoadRef = React.useRef(null);
+  if (!leaveLoadRef.current) leaveLoadRef.current = tcLeaveLoader((p, t) => {
+    if (p) setLeavePicks(p);
+    setLeaveTeamOf(() => t);
+  });
+  useEffect(() => {
+    if (SB_ENABLED && authStatus === 'authed') return leaveLoadRef.current();
+  }, [appMode, authStatus, tab]);
   var enteredRef = React.useRef(false);
   useEffect(() => {
     if (appMode !== 'admin' || SB_ENABLED && authStatus !== 'authed') {
@@ -18517,6 +17982,7 @@ ${bodyHtml}
       selReq: selReq,
       unsent: isMyReqUnsent(staffReqDk),
       remainDays: staffRemain,
+      remainNote: plAskNote(staffMyPL.ask, staffMyPL.unknown),
       workType: staffMe?.workType || 'normal',
       onApply: type => {
         setPinTarget({
@@ -18904,7 +18370,14 @@ ${bodyHtml}
         fontWeight: 600,
         color: '#86198F'
       }
-    }, "🌸 有給休暇の残り"), React.createElement("span", {
+    }, "🌸 有給休暇の残り", (staffMyPL.ask.length > 0 || staffMyPL.unknown) && React.createElement("span", {
+      "data-plask": "1",
+      style: {
+        display: 'block',
+        fontSize: 12,
+        fontWeight: 500
+      }
+    }, plAskNote(staffMyPL.ask, staffMyPL.unknown))), React.createElement("span", {
       style: {
         fontSize: 16,
         fontWeight: 700,
@@ -19386,18 +18859,11 @@ ${bodyHtml}
           var slot = daySlots[0] || null;
           var short = false;
           if (daySlots.length && !staffIsClosedDay(dk)) {
-            var offIds = Object.entries(tmps[dk] || {}).filter(([, v]) => ['off', 'paid'].includes(v.type)).map(([sid]) => parseInt(sid));
-            daySlots.forEach(sl2 => {
-              var req = getReq(dk, sl2.id);
-              if (req > 0) {
-                var excl = manualExclusions[dk]?.[sl2.id] || [];
-                var active = (asgn[dk]?.[sl2.id] || []).filter(id => !excl.includes(id) && !offIds.includes(id)).length;
-                if (active < req && !short) {
-                  short = true;
-                  slot = sl2;
-                }
-              }
-            });
+            var z = staffed(dk, daySlots);
+            if (z.short) {
+              short = true;
+              slot = z.slot;
+            }
           }
           var reqForMark = slot ? getReq(dk, slot.id) : 0;
           var surgMark = slot && slot.type === 'surg' ? surgeryMarkForSlot(surgeryFlags, dk, slot) : '';
@@ -19696,7 +19162,7 @@ ${bodyHtml}
         width: '100%',
         tableLayout: 'fixed'
       }
-    }, React.createElement("thead", null, React.createElement("tr", null, ['月', '火', '水', '木', '金', '土'].map((wd, i) => React.createElement("th", {
+    }, React.createElement("thead", null, React.createElement("tr", null, weekHead(staffDates).map((wd, i) => React.createElement("th", {
       key: wd,
       style: {
         padding: '4px 2px',
@@ -19706,14 +19172,10 @@ ${bodyHtml}
         textAlign: 'center',
         background: i === 5 ? '#FFFBEB' : '#F8FAFC',
         color: i === 5 ? '#92400E' : '#64748B',
-        width: '16.666%'
+        width: 100 / weekWidth(staffDates) + '%'
       }
     }, wd)))), React.createElement("tbody", null, staffWeeks.map((wk, wi) => {
-      var cells = [],
-        fd = wk[0].getDay();
-      for (var i = 1; i < fd; i++) cells.push(null);
-      wk.forEach(d => cells.push(d));
-      while (cells.length < 6) cells.push(null);
+      var cells = weekCells(wk, staffDates);
       return React.createElement("tr", {
         key: wi,
         style: {
@@ -19820,13 +19282,12 @@ ${bodyHtml}
             return (da[sl.id] || []).filter(sid => !excl.includes(sid) && !offIds.includes(sid));
           })), staff);
           var sc = getTimeColor(slot);
-          var req = gSlots.reduce((sum, sl) => sum + getReq(dk, sl.id), 0);
-          var short = req > 0 && allActiveIds.length < req;
-          var shortageSlot = gSlots.find(sl => {
-            var excl = manualExclusions[dk]?.[sl.id] || [];
-            var ids = (da[sl.id] || []).filter(sid => !excl.includes(sid) && !offIds.includes(sid));
-            return getReq(dk, sl.id) > 0 && ids.length < getReq(dk, sl.id);
-          }) || slot;
+          var {
+            req,
+            short,
+            n: activeNow,
+            slot: shortageSlot
+          } = staffed(dk, gSlots);
           var baseLabel = roomGroup ? group.label : slot.label;
           var outMark = APP_UNIT === 'clerk' ? outpatientAutoMarkForClerk(outpatientClosures, dk, slot, staffIsClosedDay(dk), outpatientDoctorPresence) : roomGroup ? outpatientAutoMarkForCalendar(outpatientClosures, dk, group, staffIsClosedDay(dk), da, manualExclusions[dk] || {}, dt, outpatientDoctorPresence) : isOutpatientSlot(slot) ? outpatientMarkForSlot(outpatientClosures, dk, slot, req, staffIsClosedDay(dk)) : '';
           var surgMark = !roomGroup && slot.type === 'surg' ? surgeryMarkForSlot(surgeryFlags, dk, slot) : '';
@@ -19882,7 +19343,7 @@ ${bodyHtml}
               color: '#C2410C',
               whiteSpace: 'nowrap'
             }
-          }, "⚠", allActiveIds.length, "/", req)), roomGroup && APP_UNIT === 'doctor' ? React.createElement("div", {
+          }, "⚠", activeNow, "/", req)), roomGroup && APP_UNIT === 'doctor' ? React.createElement("div", {
             style: {
               display: 'flex',
               flexDirection: 'column',
@@ -21112,7 +20573,7 @@ ${bodyHtml}
     var key = corrKey(c);
     setCorrBusy(key);
     try {
-      if (status === 'approved') await tcApplyDay(c.code, c.date, old => ({
+      if (status === 'approved') await tcApplyDay(c.code, c.date, c.staffName, old => ({
         ...(c.newIn ? {
           in: c.newIn
         } : {}),
@@ -21145,7 +20606,7 @@ ${bodyHtml}
   async function approveDelayCert(x) {
     setCorrBusy(x.id);
     try {
-      await tcApplyDay(x.code, x.date, () => ({
+      await tcApplyDay(x.code, x.date, x.name, () => ({
         mark: 'train'
       }));
       var row = (await tcRead('?select=id,data&id=eq.' + encodeURIComponent(x.id)))[0];
@@ -21156,7 +20617,9 @@ ${bodyHtml}
           ...row.data,
           okAt: new Date().toISOString()
         }
-      }]);
+      }], {
+        [x.id]: row.data
+      });
       await loadDelayCerts();
     } catch (e) {
       alert(e.message || 'できませんでした。');
@@ -21317,19 +20780,15 @@ ${bodyHtml}
       reqBySlot
     }) => {
       var dow = new Date(dk + 'T00:00').getDay();
-      (resolveDaySlots(dk, slots)[dow] || []).forEach(sl => {
-        var req = getReq(dk, sl.id),
-          off = manualExclusions[dk]?.[sl.id] || [];
-        var n = (asgn[dk]?.[sl.id] || []).filter(id => {
-          if (off.includes(id) || !staff.find(x => x.id === id)) return false;
-          var t = tmps[dk]?.[String(id)]?.type,
-            r = slotRangeMin(sl),
-            am = !!(r && r.s != null && r.s < 720);
-          return !(t === 'off' || t === 'paid' || t === 'paid_am' && am || t === 'paid_pm' && !am);
-        }).length;
+      calendarSlotGroupsForUnit(resolveDaySlots(dk, slots)[dow] || []).forEach(g => {
+        var gs = g.slots || [g.slot],
+          {
+            n,
+            req
+          } = staffed(dk, gs);
         if (n < req) out.push({
           dk,
-          label: sl.label,
+          label: g.kind === 'outRooms' ? g.label : gs[0].label,
           n,
           req
         });
@@ -21985,7 +21444,7 @@ ${bodyHtml}
       on: tab === 'req'
     }, {
       id: 'ref',
-      label: '診療枠',
+      label: '診療表の設計',
       on: tab === 'ref'
     }, {
       id: 'closure',
@@ -22045,7 +21504,9 @@ ${bodyHtml}
     counts: requestCounts(),
     onGo: goView,
     hasUnpublished: hasUnpublished
-  }), tab === 'close' && React.createElement(MonthClose, null), tab === 'ipad' && React.createElement(PunchDevices, null), tab === 'keep' && React.createElement("div", {
+  }), tab === 'close' && React.createElement(MonthClose, {
+    onGo: goView
+  }), tab === 'ipad' && React.createElement(PunchDevices, null), tab === 'keep' && React.createElement("div", {
     style: {
       padding: 16,
       maxWidth: 760,
@@ -22526,7 +21987,7 @@ ${bodyHtml}
         textAlign: 'left',
         whiteSpace: 'nowrap'
       }
-    }, "スタッフ"), [1, 2, 3, 4, 5, 6].map(d => React.createElement("th", {
+    }, "スタッフ"), DOWS().map(d => React.createElement("th", {
       key: d,
       style: {
         padding: '6px 10px',
@@ -22546,7 +22007,7 @@ ${bodyHtml}
         whiteSpace: 'nowrap'
       },
       title: (() => {
-        var od = (dates || []).filter(d => d.getDay() >= 1 && d.getDay() <= 6 && !isClosedDay(tdk(d))).length;
+        var od = (dates || []).filter(d => !isClosedDay(tdk(d))).length;
         return m + '月の診療日数 ' + od + '日 ÷ 6日 = ' + (od / 6).toFixed(1) + '週ぶんとして、月の合計を割った1週間あたりの平均です。左の「週の上限など」の条件と見比べられます。';
       })()
     }, "週平均"), React.createElement("th", {
@@ -22601,7 +22062,7 @@ ${bodyHtml}
         fontSize: 10,
         color: '#B45309'
       }
-    }, "（", leave, "）")), [1, 2, 3, 4, 5, 6].map(d => {
+    }, "（", leave, "）")), DOWS().map(d => {
       var v = cell(c, d);
       return React.createElement("td", {
         key: d,
@@ -22628,7 +22089,7 @@ ${bodyHtml}
         var ex = manualExclusions[dk] || {};
         return Object.entries(da).some(([slotId, ids]) => (ids || []).includes(st.id) && !(ex[slotId] || []).includes(st.id));
       }).length;
-      var openDays = (dates || []).filter(d => d.getDay() >= 1 && d.getDay() <= 6 && !isClosedDay(tdk(d))).length;
+      var openDays = (dates || []).filter(d => !isClosedDay(tdk(d))).length;
       var nw = Math.max(0.5, openDays / 6);
       return React.createElement(React.Fragment, null, React.createElement("td", {
         style: {
@@ -23241,7 +22702,7 @@ ${bodyHtml}
       minWidth: 390,
       tableLayout: 'fixed'
     }
-  }, React.createElement("thead", null, React.createElement("tr", null, ['月', '火', '水', '木', '金', '土'].map((d, i) => React.createElement("th", {
+  }, React.createElement("thead", null, React.createElement("tr", null, weekHead(dates).map((d, i) => React.createElement("th", {
     key: d,
     style: {
       padding: '4px 2px',
@@ -23251,14 +22712,10 @@ ${bodyHtml}
       textAlign: 'center',
       background: i === 5 ? '#FFFBEB' : K.bgS,
       color: i === 5 ? '#92400E' : K.textS,
-      width: '16.666%'
+      width: 100 / weekWidth(dates) + '%'
     }
   }, d)))), React.createElement("tbody", null, weeks.map((wk, wi) => {
-    var cells = [],
-      fd = wk[0].getDay();
-    for (var i = 1; i < fd; i++) cells.push(null);
-    wk.forEach(d => cells.push(d));
-    while (cells.length < 6) cells.push(null);
+    var cells = weekCells(wk, dates);
     return React.createElement("tr", {
       key: wi,
       ref: wk.some(x => tdk(x) === selDk) ? selRowRef : null,
@@ -23304,9 +22761,8 @@ ${bodyHtml}
       var showClosedOnly = isClosed && !hasOpenOutpatient;
       var offIds = Object.entries(dt).filter(([, v]) => ['off', 'paid'].includes(v.type)).map(([sid]) => parseInt(sid));
       var overStaff = APP_UNIT === 'clerk' ? [] : staff.filter(s => !isDoctorStaff(s) && !offIds.includes(s.id) && dayHours(dk, s.id, asgn, manualExclusions, slots) > DAILY_LIMIT);
-      var shortageSlots = APP_UNIT !== 'clerk' && hasAnyAssignment && !showClosedOnly ? sls.filter(slot => {
-        var actIds = (da[slot.id] || []).filter(sid => !(dExcl[slot.id] || []).includes(sid) && !offIds.includes(sid));
-        return actIds.length === 0 && getReq(dk, slot.id) > 0;
+      var shortageSlots = APP_UNIT !== 'clerk' && hasAnyAssignment && !showClosedOnly ? calendarSlotGroupsForUnit(sls).filter(g => {
+        return staffed(dk, g.slots || [g.slot]).short;
       }) : [];
       var cellBg = isSel ? '#EBF4FF' : isClosed ? holidayName ? '#FEE2E2' : '#F1F5F9' : isSat ? '#FFFBEB' : K.bg;
       return React.createElement("td", {
@@ -24851,7 +24307,10 @@ ${bodyHtml}
         fontSize: 10,
         color: rem <= 3 ? '#D85A30' : K.textS
       }
-    }, "有給残 ", rem, "日")), React.createElement("div", {
+    }, "有給残 ", rem, "日", (() => {
+      var q = plUses(s.id);
+      return (q.ask.length > 0 || q.unknown) && '（' + plAskText(q.ask, q.unknown) + '）';
+    })())), React.createElement("div", {
       style: {
         padding: '8px 10px',
         display: 'flex',
@@ -25524,7 +24983,32 @@ ${bodyHtml}
     style: {
       padding: 16
     }
-  }, React.createElement("div", {
+  }, APP_UNIT !== 'doctor' ? React.createElement("div", {
+    style: {
+      background: '#EFF6FF',
+      border: '1px solid #BFDBFE',
+      borderRadius: 12,
+      padding: 16,
+      marginBottom: 20,
+      fontSize: 15,
+      display: 'flex',
+      gap: 12,
+      alignItems: 'center',
+      flexWrap: 'wrap'
+    }
+  }, React.createElement("span", null, "いつもの必要な人数は「診療表の設計」で決めます。ここでは、特定の日だけ人数を変えられます。"), React.createElement("button", {
+    onClick: () => goView('ref'),
+    style: {
+      padding: '9px 16px',
+      border: '1px solid #185FA5',
+      borderRadius: 8,
+      background: '#fff',
+      color: '#185FA5',
+      fontWeight: 700,
+      fontSize: 14,
+      cursor: 'pointer'
+    }
+  }, "診療表の設計を開く")) : React.createElement("div", {
     style: {
       background: K.bg,
       border: K.bd,
@@ -25556,7 +25040,7 @@ ${bodyHtml}
       gap: 10,
       flexWrap: 'wrap'
     }
-  }, [1, 2, 3, 4, 5, 6].map(dow => React.createElement(WeeklyDefaultCard, {
+  }, DOWS().map(dow => React.createElement(WeeklyDefaultCard, {
     key: dow,
     dow: dow,
     slots: slots,
@@ -25648,7 +25132,7 @@ ${bodyHtml}
       width: '100%',
       minWidth: 540
     }
-  }, React.createElement("thead", null, React.createElement("tr", null, ['月', '火', '水', '木', '金', '土'].map((d, i) => React.createElement("th", {
+  }, React.createElement("thead", null, React.createElement("tr", null, weekHead(dates).map((d, i) => React.createElement("th", {
     key: d,
     style: {
       padding: '5px 4px',
@@ -25660,11 +25144,7 @@ ${bodyHtml}
       color: i === 5 ? '#92400E' : K.textS
     }
   }, d)))), React.createElement("tbody", null, weeks.map((wk, wi) => {
-    var cells = [],
-      fd = wk[0].getDay();
-    for (var i = 1; i < fd; i++) cells.push(null);
-    wk.forEach(d => cells.push(d));
-    while (cells.length < 6) cells.push(null);
+    var cells = weekCells(wk, dates);
     return React.createElement("tr", {
       key: wi,
       style: {
@@ -25780,7 +25260,7 @@ ${bodyHtml}
     var s = staff.find(x => x.id === bid);
     if (!s) return null;
     var OFFICIAL = ORG_CONFIG.clinicOfficialNames;
-    var stRows = (staffStatusRows || []).filter(r => r.staff_code === s.code && r.status !== '在職');
+    var stRows = (staffStatusRows || []).filter(r => r.staff_code === s.code && r.status !== '在職' && statusOfHim(s, r));
     var badge = staffStatusBadge(s);
     var retireRow = stRows.find(r => r.status === '退職' && !isDormantStatus(r));
     var lbl = {
@@ -26835,7 +26315,7 @@ ${bodyHtml}
       plAdjust: ef.plAdjust === '' || ef.plAdjust === undefined || ef.plAdjust === null ? 0 : Number(ef.plAdjust) || 0,
       cond: ef.cond || s.cond
     };
-    var st = plLegalStatus(tmp, paidLeave[s.id]?.history || []);
+    var st = plLegalStatus(tmp, plHist(s.id));
     return React.createElement("div", null, (() => {
       var el = hireElapsedStr(ef.hireDate);
       return el ? React.createElement("div", {
@@ -26999,7 +26479,7 @@ ${bodyHtml}
           padding: '2px 0 2px 6px',
           color: '#A78BB5'
         }
-      }, u.manual ? '手入力' : 'カレンダー', u.unmatched ? ' ⚠付与なし' : '', u.manual ? React.createElement("button", {
+      }, u.manual ? '手入力' : 'カレンダー', /確認中/.test(u.note) ? '（確認中）' : '', u.unmatched ? ' ⚠付与なし' : '', u.manual ? React.createElement("button", {
         onClick: () => plManualUse(s.id, 'del', u.dk),
         title: "この手入力の記録を削除",
         style: {
@@ -27085,7 +26565,15 @@ ${bodyHtml}
       style: {
         color: '#A78BB5'
       }
-    }, "（残り日数は本日時点・自動計算）")));
+    }, "（残り日数は本日時点・自動計算）"), (() => {
+      var q = plUses(s.id);
+      return (q.ask.length > 0 || q.unknown) && React.createElement("div", {
+        "data-plask": "1",
+        style: {
+          color: '#92400E'
+        }
+      }, plAskNote(q.ask, q.unknown));
+    })()));
   })() : React.createElement("div", {
     style: {
       display: 'flex',
@@ -27143,14 +26631,24 @@ ${bodyHtml}
       color: K.textS,
       marginLeft: 8
     }
-  }, "消化: ", calcUsedDays(paidLeave[s.id]?.history || [])), React.createElement("span", {
+  }, "消化: ", calcUsedDays(plHist(s.id))), React.createElement("span", {
     style: {
       fontSize: 12,
       fontWeight: 600,
-      color: calcRemaining(paidLeave[s.id]?.granted || 0, paidLeave[s.id]?.history || []) <= 3 ? K.textD : K.textG,
+      color: calcRemaining(paidLeave[s.id]?.granted || 0, plHist(s.id)) <= 3 ? K.textD : K.textG,
       marginLeft: 4
     }
-  }, "残: ", calcRemaining(paidLeave[s.id]?.granted || 0, paidLeave[s.id]?.history || []), "日"))), React.createElement("div", {
+  }, "残: ", calcRemaining(paidLeave[s.id]?.granted || 0, plHist(s.id)), "日"), (() => {
+    var q = plUses(s.id);
+    return (q.ask.length > 0 || q.unknown) && React.createElement("div", {
+      "data-plask": "1",
+      style: {
+        fontSize: 12,
+        color: '#92400E',
+        width: '100%'
+      }
+    }, plAskNote(q.ask, q.unknown));
+  })())), React.createElement("div", {
     style: {
       display: 'flex',
       gap: 6,
@@ -27280,7 +26778,10 @@ ${bodyHtml}
         borderRadius: 10,
         padding: '1px 6px'
       }
-    }, "🌸 有給残", st.remaining, "日", st.auto ? '・自動' : '');
+    }, "🌸 有給残", st.remaining, "日", st.auto ? '・自動' : '', (() => {
+      var q = plUses(s.id);
+      return (q.ask.length > 0 || q.unknown) && '・' + plAskText(q.ask, q.unknown);
+    })());
   })(), (() => {
     var b = staffStatusBadge(s);
     if (!b) return null;
@@ -28800,1039 +28301,16 @@ ${bodyHtml}
       y: y,
       m: m
     });
-  })(), tab === 'ref' && APP_UNIT === 'doctor' && (() => {
-    var sc = edSchedule || [];
-    var editVerIdx = getEditVerIdx();
-    var editVer = sc[editVerIdx];
-    var editSlots = editVer && editVer.slots || (edOther ? {} : slots);
-    var curMonthIdx = effectiveVerIdxForMonth(sc, y, m);
-    var isMulti = sc.length > 1;
-    var verRangeLabel = i => {
-      var f = sc[i]?.effectiveFrom || '';
-      var nxt = sc[i + 1]?.effectiveFrom;
-      return nxt ? f + ' 〜 ' + nxt + 'の前日' : f + ' 以降';
-    };
-    var editingCurMonth = editVerIdx === curMonthIdx;
-    return React.createElement("div", {
-      style: {
-        padding: 16
-      }
-    }, React.createElement("div", {
-      style: {
-        background: '#F8FAFC',
-        border: '1px solid #E2E8F0',
-        borderRadius: K.rlg,
-        padding: 12,
-        marginBottom: 12
-      }
-    }, React.createElement("div", {
-      style: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        flexWrap: 'wrap'
-      }
-    }, React.createElement("span", {
-      style: {
-        fontSize: 12,
-        fontWeight: 700,
-        color: '#334155'
-      }
-    }, "どの職種の診療枠を編集しますか？"), [{
-      u: '',
-      label: 'ドクター（自分）'
-    }, {
-      u: 'nurse',
-      label: 'ナース'
-    }, {
-      u: 'clerk',
-      label: 'クラーク'
-    }].map(o => {
-      var on = (slotUnitSel || '') === o.u;
-      return React.createElement("button", {
-        key: o.u || 'self',
-        onClick: () => {
-          if (otherSlots.dirty && !window.confirm('保存していない変更があります。切り替えると失われます。よろしいですか？')) return;
-          setSlotEditVer(null);
-          setEditSlotKey(null);
-          setShowNewVer(false);
-          setSlotUnitSel(o.u);
-          if (o.u) loadOtherUnitSlots(o.u);else setOtherSlots({
-            unit: '',
-            schedule: null,
-            newSlotCounter: 1,
-            loading: false,
-            saving: false,
-            dirty: false,
-            loadedAt: ''
-          });
-        },
-        style: {
-          padding: '5px 14px',
-          borderRadius: K.rmd,
-          fontSize: 12,
-          fontWeight: on ? 700 : 400,
-          cursor: 'pointer',
-          border: '1px solid ' + (on ? '#185FA5' : '#CBD5E1'),
-          background: on ? '#185FA5' : '#fff',
-          color: on ? '#fff' : '#334155'
-        }
-      }, o.label);
-    })), edOther && React.createElement("div", {
-      style: {
-        marginTop: 10,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-        flexWrap: 'wrap',
-        background: '#FFFBEB',
-        border: '1px solid #FCD34D',
-        borderRadius: K.rmd,
-        padding: '8px 12px'
-      }
-    }, React.createElement("span", {
-      style: {
-        fontSize: 12,
-        color: '#92400E',
-        fontWeight: 700
-      }
-    }, "⚠️ ", UNIT_LABELS[slotUnitSel] || slotUnitSel, "の診療枠を編集中"), React.createElement("span", {
-      style: {
-        fontSize: 11,
-        color: '#92400E'
-      }
-    }, otherSlots.loading ? '読み込み中…' : otherSlots.dirty ? '未保存の変更があります' : 'クラウドの内容を表示中', "／この職種の設定はドクターのシフト公開ではなく、右のボタンでクラウドへ直接保存します"), React.createElement("button", {
-      onClick: saveOtherUnitSlots,
-      disabled: otherSlots.saving || otherSlots.loading || !otherSlots.dirty,
-      style: {
-        marginLeft: 'auto',
-        padding: '5px 16px',
-        borderRadius: K.rmd,
-        fontSize: 12,
-        fontWeight: 700,
-        whiteSpace: 'nowrap',
-        cursor: otherSlots.saving || !otherSlots.dirty ? 'default' : 'pointer',
-        border: '1px solid ' + (otherSlots.dirty ? '#16A34A' : '#CBD5E1'),
-        background: otherSlots.dirty ? '#16A34A' : '#F1F5F9',
-        color: otherSlots.dirty ? '#fff' : '#94A3B8'
-      }
-    }, otherSlots.saving ? '保存中…' : '☁ この職種の診療枠を保存'))), React.createElement("div", {
-      style: {
-        marginBottom: 12
-      }
-    }, React.createElement("button", {
-      onClick: () => {
-        if (slotCompare && !slotCompare.loading) setSlotCompare(null);else runSlotCompare();
-      },
-      title: "ドクター・ナース・クラークの診療枠をクラウドから読み込み、表示中の月の内容を並べて比較します",
-      style: {
-        padding: '5px 14px',
-        border: '1px solid #A78BFA',
-        borderRadius: K.rmd,
-        background: '#F5F3FF',
-        color: '#5B21B6',
-        cursor: 'pointer',
-        fontSize: 12,
-        fontWeight: 600
-      }
-    }, "🔍 3職種の診療枠を比較", slotCompare && !slotCompare.loading ? '（閉じる）' : ''), slotCompare && React.createElement("div", {
-      style: {
-        marginTop: 8,
-        background: K.bg,
-        border: '1px solid #DDD6FE',
-        borderRadius: K.rlg,
-        padding: 12
-      }
-    }, slotCompare.loading ? React.createElement("div", {
-      style: {
-        fontSize: 12,
-        color: K.textS
-      }
-    }, "クラウドから読み込んでいます…") : (() => {
-      var D = compareResolveSlots(slotCompare.data.doctor, y, m);
-      var N = compareResolveSlots(slotCompare.data.nurse, y, m);
-      var C = compareResolveSlots(slotCompare.data.clerk, y, m);
-      var ids = (o, dow) => (o && o[dow] || []).map(x => x.id);
-      var line = (o, dow) => (o && o[dow] || []).map(x => (x.label || '') + '（' + (x.time || '—') + '）' + ' [' + x.id + ']');
-      var dows = [1, 2, 3, 4, 5, 6];
-      var same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-      var nurseSame = dows.every(dw => same(ids(D, dw), ids(N, dw)));
-      var clerkSame = dows.every(dw => same(ids(D, dw), ids(C, dw)));
-      return React.createElement("div", null, React.createElement("div", {
-        style: {
-          fontSize: 12,
-          fontWeight: 700,
-          marginBottom: 6
-        }
-      }, y, "年", m, "月に効いている診療枠の比較（クラウドの保存内容）"), React.createElement("div", {
-        style: {
-          fontSize: 12,
-          marginBottom: 8,
-          lineHeight: 1.8
-        }
-      }, React.createElement("div", {
-        style: {
-          color: nurseSame ? '#166534' : '#9A3412'
-        }
-      }, "・ナース：コマIDの並びはドクターと", nurseSame ? '完全に一致' : '一致していません'), React.createElement("div", {
-        style: {
-          color: clerkSame ? '#166534' : '#9A3412'
-        }
-      }, "・クラーク：コマIDの並びはドクターと", clerkSame ? '完全に一致' : '一致していません'), React.createElement("div", {
-        style: {
-          color: K.textS,
-          fontSize: 11
-        }
-      }, "※コマID（[ ]の中）が一致していれば、名前や時間が違っても既存のシフト配置を壊さずに1つへ統合できます。")), React.createElement("div", {
-        style: {
-          overflowX: 'auto'
-        }
-      }, React.createElement("table", {
-        style: {
-          borderCollapse: 'collapse',
-          fontSize: 11,
-          minWidth: 640
-        }
-      }, React.createElement("thead", null, React.createElement("tr", null, ['曜日', 'ドクター', 'ナース', 'クラーク'].map(h => React.createElement("th", {
-        key: h,
-        style: {
-          border: '1px solid #E2E8F0',
-          padding: '4px 8px',
-          background: '#F8FAFC',
-          textAlign: 'left',
-          whiteSpace: 'nowrap'
-        }
-      }, h)))), React.createElement("tbody", null, dows.map(dw => {
-        var cells = [line(D, dw), line(N, dw), line(C, dw)];
-        var idsD = ids(D, dw);
-        return React.createElement("tr", {
-          key: dw
-        }, React.createElement("td", {
-          style: {
-            border: '1px solid #E2E8F0',
-            padding: '4px 8px',
-            fontWeight: 700,
-            whiteSpace: 'nowrap'
-          }
-        }, ['', '月', '火', '水', '木', '金', '土'][dw]), cells.map((c, ci) => React.createElement("td", {
-          key: ci,
-          style: {
-            border: '1px solid #E2E8F0',
-            padding: '4px 8px',
-            verticalAlign: 'top',
-            background: ci > 0 && !same(idsD, ids([null, N, C][ci], dw)) ? '#FFFBEB' : 'transparent'
-          }
-        }, c.length ? c.map((t, ti) => React.createElement("div", {
-          key: ti,
-          style: {
-            whiteSpace: 'nowrap'
-          }
-        }, t)) : React.createElement("span", {
-          style: {
-            color: K.textS
-          }
-        }, "—"))));
-      })))), APP_UNIT === 'doctor' && React.createElement("div", {
-        style: {
-          marginTop: 10,
-          paddingTop: 8,
-          borderTop: '1px dashed #DDD6FE'
-        }
-      }, React.createElement("button", {
-        onClick: syncSlotTimesToDoctor,
-        title: "ナース・クラークの各コマの時刻を、同じ時間帯（朝/昼/夜外来・午前/午後手術）のドクターのコマ時刻に揃えます。時刻だけを変更し、コマの有無・名前・必要人数・シフト配置は変えません。適用前に変更一覧を確認できます。",
-        style: {
-          padding: '6px 14px',
-          border: '1px solid #7C3AED',
-          borderRadius: K.rmd,
-          background: '#7C3AED',
-          color: '#fff',
-          cursor: 'pointer',
-          fontSize: 12,
-          fontWeight: 700
-        }
-      }, "⏱ ナース・クラークの時刻をドクターに統一（", y, "年", m, "月の版）"), React.createElement("div", {
-        style: {
-          fontSize: 11,
-          color: K.textS,
-          marginTop: 4
-        }
-      }, "診療枠の時刻はドクターの管理画面が正です。時間帯（朝/昼/夜外来・午前/午後手術）ごとにドクターの時刻へ揃えます。実行前に変更内容の一覧が表示されます。")));
-    })())), edOther && otherSlots.loading ? React.createElement("div", {
-      style: {
-        padding: 24,
-        textAlign: 'center',
-        color: K.textS,
-        fontSize: 13
-      }
-    }, "クラウドから読み込んでいます…") : edOther && !(otherSlots.schedule && otherSlots.schedule.length) ? React.createElement("div", {
-      style: {
-        padding: 24,
-        textAlign: 'center',
-        color: K.textS,
-        fontSize: 13
-      }
-    }, "この職種の診療枠を読み込めませんでした。") : React.createElement(React.Fragment, null, React.createElement("div", {
-      style: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: 6
-      }
-    }, React.createElement("div", null, React.createElement("div", {
-      style: {
-        fontWeight: 500,
-        fontSize: 15
-      }
-    }, "診療枠の設定", edOther ? '（' + (UNIT_LABELS[slotUnitSel] || '') + '）' : ''), React.createElement("p", {
-      style: {
-        fontSize: 12,
-        color: K.textS,
-        marginTop: 2
-      }
-    }, "各コマの名前・時間・色を変更できます。「編集」をクリックして変更してください。")), React.createElement("div", {
-      style: {
-        display: 'flex',
-        gap: 8,
-        alignItems: 'center'
-      }
-    }, React.createElement("button", {
-      onClick: bulkRenameSlotLabels,
-      title: "コマ名を全曜日・全バージョンまとめて置き換えます（例: 午前外来 → 朝外来）。名前だけの変更で、配置データやコマIDは変わりません。",
-      style: {
-        padding: '5px 14px',
-        border: '1px solid #93C5FD',
-        borderRadius: K.rmd,
-        background: '#EBF4FF',
-        color: '#185FA5',
-        cursor: 'pointer',
-        fontSize: 12,
-        whiteSpace: 'nowrap',
-        fontWeight: 600
-      }
-    }, "✏️ コマ名を一括で置き換え"), React.createElement("button", {
-      onClick: () => {
-        if (window.confirm('編集中のバージョンの診療枠を初期値に戻しますか？')) {
-          mutateEditVersion(() => cloneDefaultSlots());
-          setEditSlotKey(null);
-        }
-      },
-      style: {
-        padding: '5px 14px',
-        border: K.bdD,
-        borderRadius: K.rmd,
-        background: K.bg,
-        color: K.textD,
-        cursor: 'pointer',
-        fontSize: 12,
-        whiteSpace: 'nowrap'
-      }
-    }, "初期値に戻す"))), React.createElement("div", {
-      style: {
-        background: K.bgI,
-        border: K.bdI,
-        borderRadius: K.rlg,
-        padding: 12,
-        marginBottom: 14
-      }
-    }, React.createElement("div", {
-      style: {
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: 8,
-        marginBottom: isMulti ? 8 : 0
-      }
-    }, React.createElement("div", null, React.createElement("div", {
-      style: {
-        fontWeight: 600,
-        fontSize: 13,
-        color: K.textI
-      }
-    }, "診療枠バージョン（適用開始日つき）"), React.createElement("p", {
-      style: {
-        fontSize: 11,
-        color: K.textS,
-        marginTop: 2,
-        lineHeight: 1.6
-      }
-    }, "月の途中で診療枠が変わる場合に、開始日つきの「版」を作成できます。各日付は「その日以前で一番新しい版」で表示・計算されます。", isMulti ? '' : '（現在は全期間で1つ）')), !showNewVer && React.createElement("button", {
-      onClick: () => {
-        setShowNewVer(true);
-        setNewVerDate('');
-      },
-      style: {
-        padding: '6px 12px',
-        background: K.bg,
-        color: K.textI,
-        border: K.bdI,
-        borderRadius: K.rmd,
-        cursor: 'pointer',
-        fontSize: 12,
-        fontWeight: 500,
-        whiteSpace: 'nowrap'
-      }
-    }, "＋ この日から診療枠を変更")), showNewVer && React.createElement("div", {
-      style: {
-        marginTop: 8,
-        padding: 10,
-        background: K.bg,
-        borderRadius: K.rmd,
-        border: K.bd
-      }
-    }, React.createElement("div", {
-      style: {
-        fontSize: 12,
-        color: K.text,
-        marginBottom: 6
-      }
-    }, "新しい診療枠を「この日から」適用します（現在その日に効いている版を複製して作成）。"), React.createElement("div", {
-      style: {
-        display: 'flex',
-        gap: 8,
-        alignItems: 'center',
-        flexWrap: 'wrap'
-      }
-    }, React.createElement("input", {
-      type: "date",
-      value: newVerDate,
-      onChange: e => setNewVerDate(e.target.value),
-      style: {
-        padding: '6px 8px',
-        border: K.bd2,
-        borderRadius: K.rmd,
-        fontSize: 13,
-        background: K.bg,
-        color: K.text
-      }
-    }), React.createElement("button", {
-      onClick: () => createSlotVersionFrom(newVerDate),
-      disabled: !newVerDate,
-      style: {
-        padding: '6px 14px',
-        background: newVerDate ? K.bgI : K.bgS,
-        color: newVerDate ? K.textI : K.textS,
-        border: K.bdI,
-        borderRadius: K.rmd,
-        cursor: newVerDate ? 'pointer' : 'not-allowed',
-        fontSize: 12,
-        fontWeight: 500
-      }
-    }, "この日から作成"), React.createElement("button", {
-      onClick: () => {
-        setShowNewVer(false);
-        setNewVerDate('');
-      },
-      style: {
-        padding: '6px 12px',
-        background: K.bgS,
-        color: K.textS,
-        border: K.bd,
-        borderRadius: K.rmd,
-        cursor: 'pointer',
-        fontSize: 12
-      }
-    }, "キャンセル"))), isMulti && React.createElement("div", {
-      style: {
-        display: 'flex',
-        gap: 8,
-        flexWrap: 'wrap',
-        marginTop: 4
-      }
-    }, sc.map((v, i) => {
-      var on = i === editVerIdx;
-      return React.createElement("div", {
-        key: v.effectiveFrom,
-        style: {
-          display: 'flex',
-          alignItems: 'center',
-          gap: 4,
-          padding: '5px 8px',
-          borderRadius: K.rmd,
-          background: on ? K.bg : 'transparent',
-          border: on ? '1.5px solid ' + K.textI : K.bd
-        }
-      }, React.createElement("button", {
-        onClick: () => setSlotEditVer(v.effectiveFrom),
-        style: {
-          border: 'none',
-          background: 'none',
-          cursor: 'pointer',
-          fontSize: 12,
-          fontWeight: on ? 600 : 400,
-          color: on ? K.textI : K.text,
-          padding: 0
-        }
-      }, verRangeLabel(i), i === curMonthIdx ? '（表示中の月）' : ''), sc.length > 1 && React.createElement("button", {
-        onClick: () => deleteSlotVersion(v.effectiveFrom),
-        title: "この版を削除",
-        style: {
-          border: 'none',
-          background: 'none',
-          cursor: 'pointer',
-          fontSize: 13,
-          color: K.textD,
-          lineHeight: 1,
-          padding: '0 2px'
-        }
-      }, "×"));
-    }))), isMulti && React.createElement("p", {
-      style: {
-        fontSize: 11,
-        color: editingCurMonth ? K.textS : '#92400E',
-        marginBottom: 10,
-        padding: '6px 10px',
-        background: editingCurMonth ? K.bgS : K.bgW,
-        borderRadius: K.rmd,
-        border: editingCurMonth ? K.bd : K.bdW
-      }
-    }, "編集中の版: ", React.createElement("b", null, verRangeLabel(editVerIdx)), editingCurMonth ? '（表示中の月に適用される版）' : '　※これは表示中の月（' + y + '年' + m + '月）とは別の期間の版です。'), React.createElement("p", {
-      style: {
-        fontSize: 11,
-        color: K.textS,
-        marginBottom: 16,
-        padding: '5px 10px',
-        background: K.bgW,
-        borderRadius: K.rmd,
-        border: K.bdW
-      }
-    }, "⚠ 労働時間の計算（h）は変更できません。時間帯の表示のみ変更されます。"), React.createElement("div", {
-      style: {
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))',
-        gap: 14
-      }
-    }, [1, 2, 3, 4, 5, 6].map(dow => {
-      var sls = editSlots[dow] || [];
-      var isSat = dow === 6;
-      return React.createElement("div", {
-        key: dow,
-        style: {
-          background: K.bg,
-          border: K.bd,
-          borderRadius: K.rlg,
-          padding: 14
-        }
-      }, React.createElement("div", {
-        style: {
-          fontWeight: 500,
-          marginBottom: 10,
-          fontSize: 14,
-          color: isSat ? '#92400E' : K.text,
-          paddingBottom: 8,
-          borderBottom: K.bd
-        }
-      }, ['', '月曜', '火曜', '水曜', '木曜', '金曜', '土曜'][dow]), sls.map(slot => {
-        var sc = getSlotColor(slot);
-        var isEditing = editSlotKey?.dow == dow && editSlotKey?.slotId === slot.id;
-        return React.createElement("div", {
-          key: slot.id,
-          style: {
-            marginBottom: 8,
-            borderRadius: K.rmd,
-            overflow: 'hidden',
-            border: isEditing ? '1.5px solid ' + K.textI : K.bd
-          }
-        }, isEditing ? React.createElement("div", {
-          style: {
-            padding: 10,
-            background: K.bgI
-          }
-        }, React.createElement("div", {
-          style: {
-            display: 'flex',
-            gap: 6,
-            marginBottom: 8
-          }
-        }, React.createElement("div", {
-          style: {
-            flex: 1
-          }
-        }, React.createElement("label", {
-          style: {
-            fontSize: 10,
-            color: K.textS,
-            display: 'block',
-            marginBottom: 3
-          }
-        }, "名前"), React.createElement("input", {
-          value: editSlotF.label || '',
-          onChange: e => setEditSlotF(f => ({
-            ...f,
-            label: e.target.value
-          })),
-          style: {
-            width: '100%',
-            padding: '5px 8px',
-            border: K.bd2,
-            borderRadius: K.rmd,
-            fontSize: 12,
-            background: K.bg,
-            color: K.text,
-            boxSizing: 'border-box'
-          }
-        })), React.createElement("div", {
-          style: {
-            flex: 1
-          }
-        }, React.createElement("label", {
-          style: {
-            fontSize: 10,
-            color: K.textS,
-            display: 'block',
-            marginBottom: 3
-          }
-        }, "時間帯", calcHoursFromTime(editSlotF.time) != null && React.createElement("span", {
-          style: {
-            marginLeft: 6,
-            color: '#1D9E75',
-            fontWeight: 600
-          }
-        }, "→ ", calcHoursFromTime(editSlotF.time), "h（自動計算）")), React.createElement("input", {
-          value: editSlotF.time || '',
-          onChange: e => setEditSlotF(f => ({
-            ...f,
-            time: e.target.value
-          })),
-          placeholder: "例: 13:00-17:00",
-          style: {
-            width: '100%',
-            padding: '5px 8px',
-            border: K.bd2,
-            borderRadius: K.rmd,
-            fontSize: 12,
-            background: K.bg,
-            color: K.text,
-            boxSizing: 'border-box'
-          }
-        }), String(editSlotF.time || '').trim() !== '' && calcHoursFromTime(editSlotF.time) == null && React.createElement("div", {
-          style: {
-            fontSize: 10,
-            color: '#DC2626',
-            fontWeight: 600,
-            marginTop: 2
-          }
-        }, "⚠ 時間帯を読み取れません（例: 13:00-15:00）"))), React.createElement("div", {
-          style: {
-            marginBottom: 10
-          }
-        }, React.createElement("label", {
-          style: {
-            fontSize: 10,
-            color: K.textS,
-            display: 'block',
-            marginBottom: 5
-          }
-        }, "色"), React.createElement("div", {
-          style: {
-            display: 'flex',
-            gap: 8,
-            alignItems: 'center',
-            flexWrap: 'wrap'
-          }
-        }, [['am', '午前（青）'], ['noon', '昼（橙）'], ['pm', '夜（紫）']].map(([cid, lbl]) => {
-          var sc = SLOT_COLORS[cid];
-          var isActive = labelToColorId(editSlotF.label) === cid;
-          return React.createElement("div", {
-            key: cid,
-            style: {
-              display: 'flex',
-              alignItems: 'center',
-              gap: 4,
-              padding: '4px 12px',
-              borderRadius: 20,
-              background: sc.bgDetail,
-              border: '2px solid ' + (isActive ? sc.border : '#E2E8F0'),
-              opacity: isActive ? 1 : 0.45
-            }
-          }, React.createElement("span", {
-            style: {
-              fontSize: 11,
-              fontWeight: isActive ? 700 : 400,
-              color: sc.text
-            }
-          }, lbl, isActive ? ' ✓' : ''));
-        }), React.createElement("span", {
-          style: {
-            fontSize: 11,
-            color: '#64748B'
-          }
-        }, "※ コマ名から自動設定"))), React.createElement("div", {
-          style: {
-            marginBottom: 10,
-            padding: '5px 8px',
-            borderRadius: K.rmd,
-            borderLeft: '3px solid ' + (SLOT_COLORS[editSlotF.colorId || 'blue']?.border || '#378ADD'),
-            background: SLOT_COLORS[editSlotF.colorId || 'blue']?.bgLight || 'rgba(230,241,251,.15)'
-          }
-        }, React.createElement("span", {
-          style: {
-            fontSize: 12,
-            fontWeight: 500,
-            color: SLOT_COLORS[editSlotF.colorId || 'blue']?.text || '#0C447C'
-          }
-        }, editSlotF.label || '（名前）'), React.createElement("span", {
-          style: {
-            fontSize: 10,
-            color: K.textS,
-            marginLeft: 6
-          }
-        }, editSlotF.time || '（時間）'), React.createElement("span", {
-          style: {
-            fontSize: 10,
-            color: K.textS,
-            marginLeft: 4
-          }
-        }, "← プレビュー")), React.createElement("div", {
-          style: {
-            display: 'flex',
-            gap: 6
-          }
-        }, React.createElement("button", {
-          onClick: saveSlot,
-          style: {
-            padding: '5px 16px',
-            background: K.bgI,
-            color: K.textI,
-            border: K.bdI,
-            borderRadius: K.rmd,
-            cursor: 'pointer',
-            fontWeight: 500,
-            fontSize: 12
-          }
-        }, "保存"), React.createElement("button", {
-          onClick: cancelEditSlot,
-          style: {
-            padding: '5px 12px',
-            background: K.bgS,
-            color: K.textS,
-            border: K.bd,
-            borderRadius: K.rmd,
-            cursor: 'pointer',
-            fontSize: 12
-          }
-        }, "キャンセル"))) : React.createElement("div", {
-          style: {
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '8px 10px',
-            background: sc.bgDetail
-          }
-        }, React.createElement("div", {
-          style: {
-            width: 4,
-            alignSelf: 'stretch',
-            borderRadius: 2,
-            background: sc.border,
-            flexShrink: 0
-          }
-        }), React.createElement("div", {
-          style: {
-            flex: 1,
-            minWidth: 0
-          }
-        }, React.createElement("div", {
-          style: {
-            fontSize: 13,
-            fontWeight: 500,
-            color: sc.text,
-            marginBottom: 1
-          }
-        }, slot.label), React.createElement("div", {
-          style: {
-            fontSize: 11,
-            color: K.textS
-          }
-        }, slot.time, "\u3000", React.createElement("span", {
-          style: {
-            fontSize: 10,
-            color: K.textS,
-            opacity: .7
-          }
-        }, slot.h, "h"))), React.createElement("button", {
-          onClick: () => startEditSlot(dow, slot.id),
-          style: {
-            padding: '3px 8px',
-            border: K.bd2,
-            borderRadius: K.rmd,
-            background: K.bg,
-            color: K.text,
-            cursor: 'pointer',
-            fontSize: 11,
-            flexShrink: 0
-          }
-        }, "編集"), React.createElement("button", {
-          onClick: () => deleteSlot(dow, slot.id),
-          style: {
-            padding: '3px 8px',
-            border: K.bdD,
-            borderRadius: K.rmd,
-            background: K.bg,
-            color: K.textD,
-            cursor: 'pointer',
-            fontSize: 11,
-            flexShrink: 0
-          }
-        }, "削除")));
-      }), addSlotDow == dow ? React.createElement("div", {
-        style: {
-          marginTop: 6,
-          padding: 10,
-          background: K.bgI,
-          borderRadius: K.rmd,
-          border: K.bdI
-        }
-      }, React.createElement("div", {
-        style: {
-          fontWeight: 500,
-          fontSize: 12,
-          color: K.textI,
-          marginBottom: 8
-        }
-      }, "新しいコマを追加"), React.createElement("div", {
-        style: {
-          display: 'flex',
-          gap: 6,
-          marginBottom: 6
-        }
-      }, React.createElement("div", {
-        style: {
-          flex: 2
-        }
-      }, React.createElement("label", {
-        style: {
-          fontSize: 10,
-          color: K.textS,
-          display: 'block',
-          marginBottom: 2
-        }
-      }, "名前 *"), React.createElement("input", {
-        value: addSlotF.label,
-        onChange: e => setAddSlotF(f => ({
-          ...f,
-          label: e.target.value
-        })),
-        placeholder: "例: 特診外来",
-        style: {
-          width: '100%',
-          padding: '5px 8px',
-          border: K.bd2,
-          borderRadius: K.rmd,
-          fontSize: 12,
-          background: K.bg,
-          color: K.text,
-          boxSizing: 'border-box'
-        }
-      })), React.createElement("div", {
-        style: {
-          flex: 2
-        }
-      }, React.createElement("label", {
-        style: {
-          fontSize: 10,
-          color: K.textS,
-          display: 'block',
-          marginBottom: 2
-        }
-      }, "時間帯"), React.createElement("input", {
-        value: addSlotF.time,
-        onChange: e => setAddSlotF(f => ({
-          ...f,
-          time: e.target.value
-        })),
-        placeholder: "例: 13:00-15:00",
-        style: {
-          width: '100%',
-          padding: '5px 8px',
-          border: K.bd2,
-          borderRadius: K.rmd,
-          fontSize: 12,
-          background: K.bg,
-          color: K.text,
-          boxSizing: 'border-box'
-        }
-      }), String(addSlotF.time || '').trim() !== '' && (calcHoursFromTime(addSlotF.time) != null ? React.createElement("div", {
-        style: {
-          fontSize: 10,
-          color: '#1D9E75',
-          fontWeight: 600,
-          marginTop: 2
-        }
-      }, "→ ", canonSlotTime(addSlotF.time), "（", calcHoursFromTime(addSlotF.time), "h）") : React.createElement("div", {
-        style: {
-          fontSize: 10,
-          color: '#DC2626',
-          fontWeight: 600,
-          marginTop: 2
-        }
-      }, "⚠ 時間帯を読み取れません（例: 13:00-15:00）。このまま追加すると一番下に並びます"))), React.createElement("div", {
-        style: {
-          flex: 1
-        }
-      }, React.createElement("label", {
-        style: {
-          fontSize: 10,
-          color: K.textS,
-          display: 'block',
-          marginBottom: 2
-        }
-      }, "労働時間h"), React.createElement("input", {
-        type: "number",
-        min: "0",
-        max: "12",
-        step: "0.5",
-        value: addSlotF.h,
-        onChange: e => setAddSlotF(f => ({
-          ...f,
-          h: e.target.value
-        })),
-        style: {
-          width: '100%',
-          padding: '5px 8px',
-          border: K.bd2,
-          borderRadius: K.rmd,
-          fontSize: 12,
-          background: K.bg,
-          color: K.text,
-          boxSizing: 'border-box'
-        }
-      }))), React.createElement("div", {
-        style: {
-          display: 'flex',
-          gap: 6,
-          marginBottom: 8,
-          alignItems: 'flex-end'
-        }
-      }, React.createElement("div", null, React.createElement("label", {
-        style: {
-          fontSize: 10,
-          color: K.textS,
-          display: 'block',
-          marginBottom: 2
-        }
-      }, "種別"), React.createElement("div", {
-        style: {
-          display: 'flex',
-          gap: 4
-        }
-      }, [{
-        v: 'out',
-        l: '外来'
-      }, {
-        v: 'surg',
-        l: '手術'
-      }].map(({
-        v,
-        l
-      }) => React.createElement("button", {
-        key: v,
-        onClick: () => setAddSlotF(f => ({
-          ...f,
-          type: v,
-          colorId: v === 'surg' ? 'pink' : 'blue'
-        })),
-        style: {
-          padding: '3px 10px',
-          border: K.bd2,
-          borderRadius: K.rmd,
-          fontSize: 11,
-          cursor: 'pointer',
-          background: addSlotF.type === v ? K.bgI : K.bg,
-          color: addSlotF.type === v ? K.textI : K.textS,
-          fontWeight: addSlotF.type === v ? 500 : 400
-        }
-      }, l)))), React.createElement("div", null, React.createElement("label", {
-        style: {
-          fontSize: 10,
-          color: K.textS,
-          display: 'block',
-          marginBottom: 2
-        }
-      }, "色"), React.createElement("div", {
-        style: {
-          display: 'flex',
-          gap: 6,
-          alignItems: 'center',
-          flexWrap: 'wrap'
-        }
-      }, [['am', '午前（青）'], ['noon', '昼（橙）'], ['pm', '夜（紫）']].map(([cid, lbl]) => {
-        var sc = SLOT_COLORS[cid];
-        var isActive = labelToColorId(addSlotF.label) === cid;
-        return React.createElement("div", {
-          key: cid,
-          style: {
-            display: 'flex',
-            alignItems: 'center',
-            gap: 4,
-            padding: '3px 10px',
-            borderRadius: 20,
-            background: sc.bgDetail,
-            border: '2px solid ' + (isActive ? sc.border : '#E2E8F0'),
-            opacity: isActive ? 1 : 0.45
-          }
-        }, React.createElement("span", {
-          style: {
-            fontSize: 11,
-            fontWeight: isActive ? 700 : 400,
-            color: sc.text
-          }
-        }, lbl, isActive ? ' ✓' : ''));
-      }), React.createElement("span", {
-        style: {
-          fontSize: 10,
-          color: '#64748B'
-        }
-      }, "※ コマ名から自動設定")))), React.createElement("div", {
-        style: {
-          display: 'flex',
-          gap: 6
-        }
-      }, React.createElement("button", {
-        onClick: saveNewSlot,
-        disabled: !addSlotF.label.trim(),
-        style: {
-          padding: '5px 16px',
-          background: addSlotF.label.trim() ? K.bgI : K.bgS,
-          color: addSlotF.label.trim() ? K.textI : K.textS,
-          border: K.bdI,
-          borderRadius: K.rmd,
-          cursor: addSlotF.label.trim() ? 'pointer' : 'not-allowed',
-          fontSize: 12,
-          fontWeight: 500
-        }
-      }, "追加する"), React.createElement("button", {
-        onClick: () => setAddSlotDow(null),
-        style: {
-          padding: '5px 12px',
-          background: K.bgS,
-          color: K.textS,
-          border: K.bd,
-          borderRadius: K.rmd,
-          cursor: 'pointer',
-          fontSize: 12
-        }
-      }, "キャンセル"))) : React.createElement("button", {
-        onClick: () => openAddSlot(dow),
-        style: {
-          marginTop: 6,
-          width: '100%',
-          padding: '6px',
-          border: '1.5px dashed ' + K.bd2.replace('1px solid ', ''),
-          borderRadius: K.rmd,
-          background: 'none',
-          color: K.textS,
-          cursor: 'pointer',
-          fontSize: 12,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 4
-        }
-      }, "＋ コマを追加"));
-    }))));
-  })());
+  })(), tab === 'ref' && React.createElement(Timetable, {
+    onSaved: all => {
+      var u = all[APP_UNIT] || {};
+      beginShiftHydration(1500);
+      if (Array.isArray(u.slotSchedule)) setSlotSchedule(u.slotSchedule.map(v => ({
+        effectiveFrom: String(v.effectiveFrom),
+        slots: normalizeSlotsForV155(v.slots)
+      })).sort((p, q) => p.effectiveFrom < q.effectiveFrom ? -1 : 1));
+    }
+  }));
 }
 function CurrentMonthPatternPreview({
   y,
@@ -30085,7 +28563,7 @@ function convertBaseShiftToHumanReadable(baseShift, staff, slots) {
   };
   ['A', 'B'].forEach(pat => {
     var patData = baseShift[pat] || {};
-    [1, 2, 3, 4, 5, 6].forEach(dow => {
+    DOWS().forEach(dow => {
       var dayMap = patData[dow] || {};
       var dayName = DOW_NUM_TO_NAME[dow];
       var dayShifts = {};
@@ -30128,7 +28606,7 @@ function StaffBaseShiftView({
   todayPattern,
   periodNote
 }) {
-  var dows = [1, 2, 3, 4, 5, 6];
+  var dows = DOWS();
   var DOWN = ['日', '月', '火', '水', '木', '金', '土'];
   var bs = baseShift || {};
   var [pat, setPat] = useState(todayPattern || 'A');
@@ -30932,7 +29410,7 @@ function BaseShiftTab({
   applyRotationToMonth
 }) {
   var [activePattern, setActivePattern] = useState('A');
-  var dows = [1, 2, 3, 4, 5, 6];
+  var dows = DOWS();
   var PI = periodsInfo || {
     list: [{
       from: '2000-01-01',
@@ -31510,7 +29988,7 @@ function BaseShiftTab({
       gap: 12
     }
   }, dows.map(dow => {
-    var dowName = ['', '月', '火', '水', '木', '金', '土'][dow];
+    var dowName = DAY_JP[dow];
     var isSat = dow === 6;
     var slotsForDay = slots[dow] || [];
     return React.createElement("div", {
@@ -32038,8 +30516,6 @@ function LeaveAudit({
   m,
   onClose
 }) {
-  var AM_OFF = ['am_out', 'am_surg', 'surg'],
-    PM_OFF = ['pm_surg', 'pm_out', 'pm1', 'pm2'];
   var byStaff = {};
   var nTsuro = 0,
     nCond = 0;
@@ -32068,8 +30544,7 @@ function LeaveAudit({
       daySlots.forEach(slot => {
         if (!(da[slot.id] || []).includes(s.id)) return;
         if ((dExcl[slot.id] || []).includes(s.id)) return;
-        if (tc && tc.type === 'paid_am' && AM_OFF.includes(slot.id)) return;
-        if (tc && tc.type === 'paid_pm' && PM_OFF.includes(slot.id)) return;
+        if (tc && halfLeaveCoversSlot(tc.type, slot)) return;
         var note = leaveNoteForSlot(s, slot, dow, da, dExcl, dk);
         if (!note) return;
         var leave = note.replace(/[()帰]/g, '');
@@ -32291,8 +30766,6 @@ function StaffCheckPanel({
   onJump
 }) {
   var [detail, setDetail] = useState(false);
-  var AM_OFF = ['am_out', 'am_surg', 'surg'],
-    PM_OFF = ['pm_surg', 'pm_out', 'pm1', 'pm2'];
   var legalBreak = span => span > 480 ? 60 : span > 360 ? 45 : 0;
   var isClosed = dk => {
     var mc = (manualClosedDays || {})[dk];
@@ -32313,8 +30786,7 @@ function StaffCheckPanel({
     var assigned = (slots[dow] || []).filter(slot => {
       if (!(da[slot.id] || []).includes(s.id)) return false;
       if ((dExcl[slot.id] || []).includes(s.id)) return false;
-      if (tc && tc.type === 'paid_am' && AM_OFF.includes(slot.id)) return false;
-      if (tc && tc.type === 'paid_pm' && PM_OFF.includes(slot.id)) return false;
+      if (tc && halfLeaveCoversSlot(tc.type, slot)) return false;
       return true;
     });
     if (assigned.length === 0) return null;
@@ -32439,7 +30911,7 @@ function StaffCheckPanel({
         parts: [P('休みのない週があります')]
       } : {
         ok: true,
-        parts: [P('最も多い週で' + _mx2 + '日勤務（日曜は休診のため毎週1日以上の休みがあります）')]
+        parts: [P('最も多い週で' + _mx2 + '日勤務（毎週1日以上の休みがあります）')]
       };
     }
     if (key === 'consec6') {
@@ -32486,8 +30958,9 @@ function StaffCheckPanel({
     var c = s.cond || {},
       rows = [];
     var dayNames = arr => arr.map(d => DAY_JP[d]).join('・');
-    var allowed = [1, 2, 3, 4, 5, 6].filter(d => !(c.days && c.days[d] === false));
-    if (c.days && allowed.length < 6) {
+    var open = DOWS(),
+      allowed = open.filter(d => !(c.days && c.days[d] === false));
+    if (c.days && allowed.length < open.length) {
       var ng = days.filter(x => allowed.indexOf(x.dow) < 0);
       rows.push({
         key: 'c_days',
@@ -33249,22 +31722,228 @@ async function tcRead(q) {
     if (j.length < 1000) return out;
   }
 }
-async function tcSave(rows) {
-  var at = new Date().toISOString();
-  var send = reason => sbFetch(tcUrl('?on_conflict=id'), {
+async function readPicks(read) {
+  var rd = read || tcRead,
+    out = {},
+    at = x => /^day_(\d{4}-\d\d-\d\d)_(.+)$/.exec(x && x.id || ''),
+    put = x => {
+      var m = at(x);
+      if (m) (out[m[2]] = out[m[2]] || {})[m[1]] = x.data || {};
+    },
+    l = (await rd('?select=id,data&id=like.day_*&data-%3E%3EleaveAs=neq.')).filter(x => at(x) && (x.data || {}).leaveAs),
+    ds = [...new Set(l.map(x => at(x)[1]))].sort();
+  for (var i = 0; i < ds.length; i += 40) (await rd('?select=id,data&or=(' + ds.slice(i, i + 40).map(d => 'id.like.day_' + d + '_*').join(',') + ')')).forEach(x => {
+    var m = at(x);
+    if (m && ds.includes(m[1])) put(x);
+  });
+  return out;
+}
+function tcLeaveTeam(all, picks, opt) {
+  var o = opt || {},
+    pk = picks || {},
+    day = o.day || new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10),
+    base = tcPeopleAndPlans(all, day, day, pk, {
+      book: o.book,
+      same: o.same
+    }),
+    ask = {},
+    byDay = {};
+  Object.entries(pk).forEach(([x, m]) => Object.entries(m || {}).forEach(([d, r]) => {
+    (byDay[d] = byDay[d] || {})[x] = {
+      [d]: r
+    };
+  }));
+  if (o.rows) tcPeriodAsk(all, pk, o, ask);else {
+    var hk = new Set(base.holdKeys || []);
+    base.people.forEach(p => {
+      var ks = base.rosters[p.key] || [];
+      if (ks.some(k => hk.has(k))) [...(base.used[p.key] || [])].forEach(d => {
+        var n = Object.keys(base.nowOf(p.key, d));
+        if (n.some(k => hk.has(k)) && n.some(k => !hk.has(k))) byDay[d] = byDay[d] || {};
+      });
+    });
+  }
+  Object.entries(byDay).forEach(([d, raw]) => {
+    var z = tcPeopleAndPlans(all, d, d, raw, {
+      book: o.book,
+      same: o.same
+    });
+    Object.entries(z.pickAsk).forEach(([k, v]) => {
+      if (v[d]) z.people.filter(p => p.key === k).forEach(p => p.keys.forEach(x => (ask[x] = ask[x] || new Set()).add(d)));
+    });
+  });
+  return key => {
+    var p = base.people.find(q => (q.keys || []).includes(key));
+    if (!p) return null;
+    var ks = base.rosters[p.key] || p.keys;
+    return {
+      keys: ks,
+      now: d => base.nowOf(p.key, d),
+      days: [...new Set([...(base.used[p.key] || []), ...ks.flatMap(k => Object.keys(pk[k] || {}).filter(d => (pk[k][d] || {}).leaveAs))])],
+      ask: [...(ask[key] || [])]
+    };
+  };
+}
+function tcHoldDays(all, book) {
+  var live = new Set(),
+    out = new Set(),
+    ok = d => /^\d{4}-\d\d-\d\d$/.test(d || '');
+  PP.UNITS.forEach(u => (((all || {})[u] || {}).staff || []).forEach(s => live.add(u + '_' + s.id)));
+  PP.gone(book || {}, live).forEach(e => {
+    var u = (all || {})[e.unit] || {};
+    (((u.paidLeave || {})[e.s.id] || {}).history || []).forEach(h => {
+      if (h && ok(h.dk)) out.add(h.dk);
+    });
+    Object.entries(u.tmps || {}).forEach(([d, m]) => {
+      if (ok(d) && /^paid/.test(((m || {})[String(e.s.id)] || {}).type || '')) out.add(d);
+    });
+  });
+  return [...out].sort();
+}
+function tcPeriodAsk(all, pk, o, ask) {
+  var by = {};
+  tcHoldDays(all, o.book).forEach(d => {
+    var q = TC.period(d, 0);
+    (by[q.from] = by[q.from] || {
+      q,
+      ds: []
+    }).ds.push(d);
+  });
+  Object.values(by).forEach(({
+    q,
+    ds
+  }) => {
+    var raw = {},
+      put = (k, d, r) => {
+        if (r && d >= q.from && d <= q.to && !(raw[k] && raw[k][d])) (raw[k] = raw[k] || {})[d] = r;
+      };
+    [o.rows, pk].forEach(m0 => Object.entries(m0 || {}).forEach(([k, m]) => Object.entries(m || {}).forEach(([d, r]) => put(k, d, r))));
+    var z = tcPeopleAndPlans(all, q.from, q.to, raw, {
+      book: o.book,
+      same: o.same,
+      picks: pk
+    });
+    Object.entries(z.pickAsk).forEach(([k, v]) => ds.forEach(d => {
+      if (v[d]) z.people.filter(p => p.key === k).forEach(p => p.keys.forEach(x => (ask[x] = ask[x] || new Set()).add(d)));
+    }));
+  });
+}
+async function tcReadLeaveTeam(picks, io) {
+  try {
+    var rd = io && io.read || tcRead,
+      r = io && io.shift ? null : await sbFetch(SUPABASE_URL + '/rest/v1/shift_data?id=eq.' + encodeURIComponent(APP_CLINIC || 'main') + '&select=data', {
+        cache: 'no-store',
+        headers: tcHeaders()
+      });
+    if (r && !r.ok) return null;
+    var [sh, set] = await Promise.all([r ? r.json() : io.shift(), rd('?select=id,data&id=in.(tc_settings,staff_book)')]),
+      of = k => (set.find(x => x.id === k) || {}).data || {},
+      all = sh[0] && sh[0].data || {},
+      book = of('staff_book'),
+      pers = {},
+      rows = {};
+    tcHoldDays(all, book).forEach(d => {
+      var q = TC.period(d, 0);
+      pers[q.from] = q;
+    });
+    for (var q of Object.values(pers)) (await rd('?select=id,data&id=gte.day_' + q.from + '&id=lt.day_' + q.to.slice(0, 8) + '11')).forEach(x => {
+      var m = /^day_(\d{4}-\d\d-\d\d)_(.+)$/.exec(x && x.id || '');
+      if (m) (rows[m[2]] = rows[m[2]] || {})[m[1]] = x.data || {};
+    });
+    var pk = tcFreshPicks(picks, rows, Object.values(pers)),
+      f = tcLeaveTeam(all, pk, {
+        book,
+        same: of('tc_settings').same,
+        rows
+      });
+    f.picks = pk;
+    return f;
+  } catch (e) {
+    return null;
+  }
+}
+function tcFreshPicks(picks, rows, pers) {
+  var inP = d => (pers || []).some(q => d >= q.from && d <= q.to),
+    out = {},
+    ds = new Set();
+  Object.entries(picks || {}).forEach(([k, m]) => {
+    var l = Object.entries(m || {}).filter(([d]) => !inP(d));
+    if (l.length) out[k] = Object.fromEntries(l);
+  });
+  Object.values(rows || {}).forEach(m => Object.entries(m || {}).forEach(([d, x]) => {
+    if (inP(d) && x && x.leaveAs) ds.add(d);
+  }));
+  Object.entries(rows || {}).forEach(([k, m]) => Object.entries(m || {}).forEach(([d, x]) => {
+    if (ds.has(d)) (out[k] = out[k] || {})[d] = x;
+  }));
+  return out;
+}
+function tcLeaveLoader(apply, rp, rt) {
+  var n = 0;
+  return () => {
+    var me = ++n,
+      live = () => me === n;
+    Promise.resolve().then(() => (rp || readPicks)()).then(async p => {
+      var t = await (rt || tcReadLeaveTeam)(p);
+      if (live()) apply(t && t.picks || p, t || TC_TEAM_NG);
+    }).catch(() => {
+      if (live()) apply(null, TC_TEAM_NG);
+    });
+    return () => {
+      if (live()) n++;
+    };
+  };
+}
+function TC_TEAM_NG() {
+  return {
+    unknown: true
+  };
+}
+function tcAskText(l, unknown) {
+  return (l || []).length ? '確認中 ' + l.length + '日' + (unknown ? '・記録を読めていません' : '') : unknown ? '確認中（記録を読めていません）' : '';
+}
+function tcAskNote(l, unknown) {
+  var d = (l || []).length ? l.map(x => +x.slice(5, 7) + '/' + +x.slice(8)).join('、') + ' の有休は確認中です。' : '',
+    w = unknown ? '有休の記録（月末の締めの判断など）を読めていないため、ほかの日も確かめられていません。' : '';
+  return d || w ? d + w + '残りは、月末の締めで決まるまでの仮の日数です。' : '';
+}
+function tcStaffUses(u, id, key, picks, teamOf) {
+  var t = teamOf && teamOf(key),
+    ng = !!(t && t.unknown),
+    tm = t && !ng ? t : undefined,
+    own = Object.fromEntries(Object.entries((picks || {})[key] || {}).filter(([, r]) => r && r.leaveAs)),
+    z = PP.leaveUses(u, id, key, tm ? PP.pickRecs(picks, tm.keys) : own, tm);
+  return ng ? {
+    ...z,
+    ask: [...new Set([...z.ask, ...Object.keys(own)])].sort(),
+    unknown: true
+  } : z;
+}
+async function readStaffBook() {
+  try {
+    var b = ((await tcRead('?select=id,data&id=eq.staff_book'))[0] || {}).data;
+    return b && Object.keys(b).length ? b : null;
+  } catch (e) {
+    return null;
+  }
+}
+var CHANGED = 'ほかの端末で、同じ所が先に変わりました。保存していません。';
+async function tcSave(rows, was) {
+  var send = reason => sbFetch(SUPABASE_URL + '/rest/v1/rpc/tc_write', {
     method: 'POST',
     headers: tcHeaders({
-      'Content-Type': 'application/json',
-      'Prefer': 'resolution=merge-duplicates,return=representation'
+      'Content-Type': 'application/json'
     }),
-    body: JSON.stringify(rows.map(x => ({
-      ...x,
-      data: reason ? {
-        ...x.data,
-        changeReason: reason
-      } : x.data,
-      updated_at: at
-    })))
+    body: JSON.stringify({
+      p_rows: rows.map(x => ({
+        ...x,
+        data: reason ? {
+          ...x.data,
+          changeReason: reason
+        } : x.data
+      })),
+      p_was: was
+    })
   });
   var r = await send('');
   if (!r.ok) {
@@ -33275,40 +31954,76 @@ async function tcSave(rows) {
       r = await send(reason);
     }
   }
-  if (!r.ok) throw new Error('保存できませんでした（' + r.status + '）');
-  if ((await r.json()).length !== rows.length) throw new Error('保存できませんでした。ログインし直してください。');
+  if (r.ok) return;
+  var j = await r.json().catch(() => ({}));
+  if (j.message === 'changed') throw Object.assign(new Error(CHANGED + '画面を読み込み直して、もう一度やり直してください。'), {
+    changed: true
+  });
+  throw new Error(r.status === 401 || r.status === 403 ? '保存できませんでした。ログインし直してください。' : '保存できませんでした（' + r.status + '）');
 }
-async function tcApplyDay(code, date, change) {
+function tcDayTarget(base, p, d) {
+  var parts = ((base.src || {})[p.key] || {})[d] || [],
+    key = !parts.length || parts.some(x => x[0] === p.key) ? p.key : parts[0][0],
+    own = (parts.find(x => x[0] === key) || [])[1],
+    join = PP.others(parts, key);
+  return {
+    key,
+    id: 'day_' + d + '_' + key,
+    own,
+    parts,
+    add: join ? {
+      join
+    } : {}
+  };
+}
+async function tcApplyDay(code, date, name, change) {
   if (!/^\d{4}-\d\d-\d\d$/.test(date || '')) throw new Error('対象の日が分かりません。');
   var r = await sbFetch(SUPABASE_URL + '/rest/v1/shift_data?id=eq.' + encodeURIComponent(APP_CLINIC || 'main') + '&select=data', {
     cache: 'no-store',
     headers: tcHeaders()
   });
   if (!r.ok) throw new Error('名簿を読み込めませんでした（' + r.status + '）');
-  var sh = await r.json(),
-    p = code && tcPeopleAndPlans(sh[0] && sh[0].data || {}, date, date).people.find(x => x.code === String(code));
-  if (!p) throw new Error('公開中の名簿に、この職員番号の人がいません。');
-  var id = TC.rowId(date, p.sheet, p.id),
+  var [sh, rows, set] = await Promise.all([r.json(), tcRead('?select=id,data&id=like.day_' + date + '_*'), tcRead('?select=id,data&id=in.(tc_settings,staff_book)')]),
+    of = k => (set.find(x => x.id === k) || {}).data || {};
+  var recs = Object.fromEntries(rows.map(x => [x.id.slice(15), {
+      [date]: x.data || {}
+    }])),
+    base = tcPeopleAndPlans(sh[0] && sh[0].data || {}, date, date, recs, {
+      book: of('staff_book'),
+      same: of('tc_settings').same
+    }),
+    list = code ? base.people.filter(x => x.code === String(code) && !x.gone) : [];
+  if (!list.length) throw new Error('公開中の名簿に、この職員番号の人がいません。');
+  var fit = name ? list.filter(x => x.names.includes(PP.norm(name))) : list;
+  var p = fit.length === 1 ? fit[0] : null;
+  if (!p && list.length === 1 && window.confirm('申請した人の名前「' + name + '」と、いまの名簿の名前「' + list[0].name + '」がちがいます（職員番号は同じ ' + code + '）。\n同じ人なら「OK」、別の人なら「キャンセル」を押してください。')) p = list[0];
+  if (!p) throw new Error(list.length > 1 ? '職員番号 ' + code + ' の人が、名簿に2人います。「月末の締め」で、同じ人か別の人かを先に決めてください。' : '別の人の申請なので、打刻には入れませんでした。「月末の締め」で、正しい人の打刻を直してください。');
+  if (base.clash2[p.key] && base.clash2[p.key][date]) throw new Error('この日は、2つの名簿の打刻が合っていません。「月末の締め」で、先に時刻を直してください。');
+  var to = tcDayTarget(base, p, date),
+    {
+      log: _l,
+      ...cur
+    } = base.recs[p.key][date] || {},
+    now = {
+      ...cur,
+      ...change(cur)
+    },
     {
       log,
       ...old
-    } = ((await tcRead('?select=id,data&id=eq.' + encodeURIComponent(id)))[0] || {}).data || {},
-    now = {
-      ...old,
-      ...change(old)
-    };
-  var [a, b, c, e] = ['in', 'out', 'in2', 'out2'].map(k => TC.toMin(now[k]));
-  if (a != null && b != null && b <= a || c != null && (b == null || c < b) || e != null && (c == null || e <= c)) throw new Error('出勤と退勤の順番が合いません。「月末の締め」で時刻を直してください。');
+    } = to.own || {};
+  if (TC.order(now) || now.in2 && !now.out || now.out2 && !now.in2) throw new Error('出勤と退勤の順番が合いません。「月末の締め」で時刻を直してください。');
   await tcSave([{
-    id,
+    id: to.id,
     data: {
       ...now,
+      ...to.add,
       log: [...(log || []), {
         at: new Date().toISOString(),
         before: old
       }].slice(-20)
     }
-  }]);
+  }], Object.fromEntries(p.keys.map(k => 'day_' + date + '_' + k).map(id => [id, (rows.find(x => x.id === id) || {}).data || null])));
 }
 function baseLeaveTime(u, unit, sid, dk, type, list, doc) {
   var d = new Date(dk + 'T00:00'),
@@ -33320,19 +32035,118 @@ function baseLeaveTime(u, unit, sid, dk, type, list, doc) {
     own = rot && rotationTimeFor(rot, sid, d) || (((v.times || {})[ab] || {})[dow] || {})[String(sid)] || {};
   var w = list.filter(sl => (day[sl.id] || []).includes(sid) && (type === 'paid' || halfLeaveCoversSlot(type, sl))).map(sl => ({
     r: slotRangeMin(sl),
-    surg: sl.type === 'surg' || String(sl.label || '').includes('手術')
+    lead: TT.lead(sl)
   })).filter(x => x.r && x.r.s != null && x.r.e != null).map(x => ({
     s: x.r.s,
     e: x.r.e,
-    surg: x.surg
+    lead: x.lead
   }));
   var i = hmToMin(own.in),
     o = hmToMin(own.out2 || own.out);
-  return w.length ? TC.leaveTime(w, type === 'paid' && i != null && o != null ? [i, o] : null, doc) : null;
+  return w.length ? TC.leaveSpan(w, type === 'paid' && i != null && o != null ? [i, o] : null, doc) : null;
 }
-function tcPeopleAndPlans(all, from, to) {
+function tcPeopleAndPlans(all, from, to, raw, opt) {
+  var book = (opt || {}).book || {},
+    same = (opt || {}).same || {},
+    days = TC.eachDay(from, to),
+    entries = [],
+    here = new Set();
+  PP.UNITS.forEach(unit => (((all || {})[unit] || {}).staff || []).forEach(s => {
+    var key = unit + '_' + s.id;
+    if (here.has(key)) return;
+    here.add(key);
+    entries.push({
+      key,
+      unit,
+      code: String(s.code || ''),
+      s
+    });
+  }));
+  var inside = d => d >= from && d <= to,
+    live = k => days.some(d => raw && raw[k] && raw[k][d] && PP.CORE.some(f => raw[k][d][f])),
+    old = PP.gone(book, here).filter(e => live(e.key) || ((((all || {})[e.unit] || {}).paidLeave || {})[e.s.id] || {
+      history: []
+    }).history?.some(h => h && inside(h.dk || '')));
+  old.forEach(e => here.add(e.key));
+  var lost = Object.keys(raw || {}).filter(k => !here.has(k) && live(k)).map(key => ({
+    key,
+    unit: PP.UNITS.includes(key.split('_')[0]) ? key.split('_')[0] : 'nurse',
+    code: '',
+    gone: true,
+    lost: true,
+    s: {
+      id: +key.split('_')[1] || key,
+      name: '名簿にいない人（' + PP.label(key) + '）'
+    }
+  }));
+  var ends = [...old, ...lost],
+    team0 = PP.group([...entries, ...ends], same.links),
+    keysOf = {};
+  [...entries, ...ends].forEach(e => (keysOf[team0.of(e.key)] = keysOf[team0.of(e.key)] || []).push(e.key));
+  var hist0 = e => ((((all || {})[e.unit] || {}).paidLeave || {})[e.s.id] || {}).history || [],
+    tie = {},
+    hold = PP.gone(book, here).filter(e => hist0(e).some(h => h && h.dk) || Object.values(((all || {})[e.unit] || {}).tmps || {}).some(m => /^paid/.test(((m || {})[String(e.s.id)] || {}).type || '')) || Object.keys(((opt || {}).picks || {})[e.key] || {}).length || Object.keys((raw || {})[e.key] || {}).length).filter(e => {
+      var g = PP.group([...entries, ...ends, e], same.links),
+        hit = [...new Set([...entries, ...ends].filter(x => g.of(x.key) === g.of(e.key)).map(x => team0.of(x.key)))];
+      if (hit.length !== 1) return false;
+      tie[e.key] = hit[0];
+      return true;
+    }).map(e => ({
+      ...e,
+      hold: true
+    }));
+  var team = {
+      of: k => tie[k] || team0.of(k),
+      ask: team0.ask
+    },
+    every = [...entries, ...ends, ...hold];
+  var recs = {},
+    src = {},
+    clash2 = {};
+  Object.entries(keysOf).forEach(([k, ks]) => {
+    recs[k] = {};
+    src[k] = {};
+    days.forEach(d => {
+      var all = ks.filter(x => raw && raw[x] && raw[x][d]).map(x => [x, raw[x][d]]);
+      if (!all.length) return;
+      var m = PP.mergeDay(all);
+      recs[k][d] = m.rec;
+      src[k][d] = m.parts.length ? m.parts : all.slice(0, 1);
+      if (m.clash) (clash2[k] = clash2[k] || {})[d] = true;
+    });
+  });
+  var lt = {},
+    rosters = {};
+  every.forEach(e => {
+    lt[e.key] = PP.leaveTypes((all || {})[e.unit], e.s.id);
+    (rosters[team.of(e.key)] = rosters[team.of(e.key)] || []).push(e.key);
+  });
+  var nowOf = (k, d) => Object.fromEntries((rosters[k] || []).map(x => [x, lt[x](d)]).filter(([, v]) => v[0] || v[1])),
+    memo = {},
+    pickOf = (k, d) => {
+      var id = k + ' ' + d;
+      return id in memo ? memo[id] : memo[id] = PP.leavePick((recs[k] || {})[d], nowOf(k, d));
+    },
+    picked = (k, d) => (pickOf(k, d) || {}).as,
+    frames = {},
+    calcs = {},
+    pickAsk = {},
+    pickNow = {},
+    pickMust = {},
+    clash = {};
+  var hk = new Set(hold.map(e => e.key)),
+    holdDiff = (k, d) => {
+      var n = nowOf(k, d),
+        hs = Object.keys(n).filter(x => hk.has(x));
+      if (!hs.length) return false;
+      var w = {
+        ...n
+      };
+      hs.forEach(x => delete w[x]);
+      return PP.leaveDay(n).as !== PP.leaveDay(w).as;
+    };
   var flags = {},
-    cal = {};
+    used = {};
   ['nurse', 'clerk', 'doctor'].forEach(k => Object.entries((all && all[k] || {}).surgeryFlags || {}).forEach(([d, v]) => {
     flags[d] = {
       ...flags[d],
@@ -33344,10 +32158,11 @@ function tcPeopleAndPlans(all, from, to) {
     leaves = {},
     leaveMin = {},
     leaveBase = {},
+    leaveMix = {},
+    parts = {},
     taken = {},
     status = {},
     starts = {},
-    days = TC.eachDay(from, to),
     hol = {};
   days.forEach(d => {
     var y = +d.slice(0, 4);
@@ -33360,24 +32175,35 @@ function tcPeopleAndPlans(all, from, to) {
     }[dk];
     return mc === true || mc !== false && !!hol[+dk.slice(0, 4)][dk];
   };
-  var byCode = {};
+  var kind = {};
   Object.assign(status, (all && all.shared || {}).staffStatus || {});
-  ['nurse', 'clerk', 'doctor'].forEach(unit => {
+  [...PP.UNITS.map(x => [x]), ...PP.UNITS.map(x => [x, true]), ...PP.UNITS.map(x => [x, 'hold'])].forEach(([unit, late]) => {
     var u = all && all[unit] || {};
     Object.assign(status, u.staffStatus || {});
     var times = (unit === 'clerk' ? u.clerkTimes : u.dayTimes) || {};
     var vers = (u.slotSchedule || []).filter(v => v && v.slots).sort((a, b) => String(a.effectiveFrom || '') < String(b.effectiveFrom || '') ? 1 : -1);
-    (u.staff || []).forEach(s => {
+    (late ? (late === 'hold' ? hold : ends).filter(e => e.unit === unit) : (u.staff || []).map(s => ({
+      s
+    }))).forEach(({
+      s,
+      gone,
+      lost,
+      hold: h0,
+      key: k0
+    }) => {
       var code = String(s.code || ''),
-        first = code && byCode[code],
-        key = first || unit + '_' + s.id,
+        key = team.of(k0 || unit + '_' + s.id),
+        first = kind[key] ? key : null,
         doc = unit === 'doctor' || isDoctorStaff(s),
         pl = (u.paidLeave || {})[s.id];
-      var emp = s.cond && s.cond.emp || parseEmploymentType(s.notes) || 'parttime',
+      var emp = s.cond && s.cond.emp || parseEmploymentType(s.notes) || '',
         hist = {};
       (pl && pl.history || []).forEach(h => {
-        if (h && h.dk) hist[h.dk] = !h.unit || h.unit === 'full' ? 'paid' : 'paid_' + h.unit;
+        if (!h || !h.dk) return;
+        var v = !h.unit || h.unit === 'full' ? 'paid' : 'paid_' + h.unit;
+        hist[h.dk] = hist[h.dk] && hist[h.dk] !== v ? 'paid' : v;
       });
+      var nameNow = [PP.norm(s.fullName), PP.norm(s.name)].filter(Boolean);
       if (!first) people.push({
         key,
         id: s.id,
@@ -33385,37 +32211,58 @@ function tcPeopleAndPlans(all, from, to) {
         sheet: unit,
         code,
         name: s.fullName || s.name,
-        emp,
+        emp: emp || 'parttime',
+        ...(emp ? {} : {
+          empNo: true
+        }),
+        hired: /^\d{4}-\d\d-\d\d$/.test(s.hireDate || '') ? s.hireDate : '',
         noJudge: doc || !!(s.cond && s.cond.noLateEarly),
-        granted: pl ? Number(pl.granted || 0) : null
+        granted: pl ? Number(pl.granted || 0) : null,
+        keys: keysOf[key],
+        names: nameNow,
+        ...(gone ? {
+          gone: true
+        } : {}),
+        ...(lost ? {
+          lost: true
+        } : {})
       });
-      if (pl) {
-        taken[key] = taken[key] || {};
-        Object.keys(hist).forEach(d => {
-          taken[key][d] = hist[d] === 'paid' ? 1 : 0.5;
-        });
+      if (pl) taken[key] = taken[key] || {};
+      [...Object.keys(hist), ...Object.keys(u.tmps || {}).filter(d => /^paid/.test(lt[k0 || unit + '_' + s.id](d)[1]))].forEach(d => (used[key] = used[key] || new Set()).add(d));
+      if (first) {
+        var q = people.find(x => x.key === first);
+        q.names = [...new Set([...q.names, ...nameNow])];
+        if (pl && q.granted == null) q.granted = Number(pl.granted || 0);
+        if (!q.code && code) q.code = code;
+        if (s.hireDate && (!q.hired || s.hireDate < q.hired)) q.hired = s.hireDate;
+        if (!gone) delete q.gone;
       }
-      Object.entries(u.tmps || {}).forEach(([d, m]) => {
-        var t = m && m[String(s.id)],
-          n = t && {
-            paid: 1,
-            paid_am: .5,
-            paid_pm: .5
-          }[t.type];
-        if (n) (cal[key] = cal[key] || {})[d] = n;
-      });
-      if (code && !first) byCode[code] = key;
+      kind[key] = true;
       if (!first) {
         plans[key] = {};
         leaves[key] = {};
         leaveMin[key] = {};
         leaveBase[key] = {};
+        leaveMix[key] = {};
+        parts[key] = {};
       }
+      if (h0) return;
       days.forEach(dk => {
+        var type;
         var dow = new Date(dk + 'T00:00').getDay(),
           t = ((u.tmps || {})[dk] || {})[String(s.id)],
-          type = t && ['off', 'paid', 'paid_am', 'paid_pm'].includes(t.type) && t.type || hist[dk];
-        if (type) leaves[key][dk] = type;
+          own1 = picked(key, dk);
+        type = t && ['off', 'paid', 'paid_am', 'paid_pm'].includes(t.type) && t.type || hist[dk];
+        if (type && hist[dk] && type !== hist[dk] && type !== 'off') (clash[key] = clash[key] || {})[dk] = {
+          ledger: hist[dk],
+          sheet: type
+        };
+        if (own1) type = own1 === 'none' ? undefined : own1;
+        var mustPick = !!((recs[key] || {})[dk] || {}).leaveAs || PP.leaveSplit(nowOf(key, dk)) || holdDiff(key, dk);
+        if (type) {
+          var w = leaves[key][dk];
+          leaves[key][dk] = !w || w === 'off' ? type : type === 'off' || type === w ? w : 'paid';
+        }
         var list = ((vers.find(v => String(v.effectiveFrom || '') <= dk) || {}).slots || u.slots || {})[dow] || [],
           da = (u.asgn || {})[dk] || {},
           ex = (u.manualExclusions || {})[dk] || {};
@@ -33431,43 +32278,80 @@ function tcPeopleAndPlans(all, from, to) {
           mine = whole.filter(x => !(type && halfLeaveCoversSlot(type, x.sl)));
         var own = (times[dk] || {})[String(s.id)] || {},
           outOwn = hmToMin(own.out2 || own.out),
-          ownIn = hmToMin(own.in),
-          isSurg = sl => sl.type === 'surg' || String(sl.label || '').includes('手術');
-        var first = whole.length ? ownIn != null ? ownIn : Math.min(...whole.map(x => x.o - (isSurg(x.sl) ? 30 : 15))) : null;
-        if (/^paid/.test(type || '') && leaveMin[key][dk] == null) {
-          var w = list.filter(sl => (da[sl.id] || []).includes(s.id) && (type === 'paid' || halfLeaveCoversSlot(type, sl))).map(sl => ({
-            r: slotRangeMin(sl),
-            surg: isSurg(sl)
-          })).filter(x => x.r && x.r.s != null && x.r.e != null).map(x => ({
-            s: x.r.s,
-            e: x.r.e,
-            surg: x.surg
-          }));
-          var _t2 = TC.leaveTime(w, type === 'paid' && ownIn != null && outOwn != null ? [ownIn, outOwn] : null, doc);
-          if (_t2 == null && !shut(dk, u)) {
-            _t2 = baseLeaveTime(u, unit, s.id, dk, type, list, doc);
-            if (_t2 != null) leaveBase[key][dk] = true;
-          }
-          if (_t2 != null) leaveMin[key][dk] = _t2;
+          ownIn = hmToMin(own.in);
+        var first = whole.length ? ownIn != null ? ownIn : Math.min(...whole.map(x => x.o - TT.lead(x.sl))) : null;
+        var spanOf = ty => {
+          var w = list.filter(sl => (da[sl.id] || []).includes(s.id) && (ty === 'paid' || halfLeaveCoversSlot(ty, sl))).map(sl => ({
+              r: slotRangeMin(sl),
+              lead: TT.lead(sl)
+            })).filter(x => x.r && x.r.s != null && x.r.e != null).map(x => ({
+              s: x.r.s,
+              e: x.r.e,
+              lead: x.lead
+            })),
+            span = TC.leaveSpan(w, ty === 'paid' && ownIn != null && outOwn != null ? [ownIn, outOwn] : null, doc);
+          if (span || shut(dk, u)) return {
+            span
+          };
+          var z = baseLeaveTime(u, unit, s.id, dk, ty, list, doc);
+          return {
+            span: z,
+            base: !!z
+          };
+        };
+        if (mustPick) {
+          var _w2 = list.filter(sl => (da[sl.id] || []).includes(s.id)).map(slotRangeMin).filter(r => r && r.s != null && r.e != null).sort((a, b) => a.s - b.s),
+            z = _w2.length ? null : spanOf('paid').span,
+            hm = TC.hm;
+          (frames[key] = frames[key] || {})[dk] = [...((frames[key] || {})[dk] || []), (_w2.length ? _w2.map(r => hm(r.s) + '〜' + hm(r.e)).join('・') : z ? '基本シフト ' + hm(z[0]) + '〜' + hm(z[1]) : '枠なし') + (ownIn != null || outOwn != null ? '（個別の時刻 ' + hm(ownIn) + '〜' + hm(outOwn) + '）' : '')];
+          var f = (calcs[key] = calcs[key] || {})[dk] = calcs[key][dk] || {
+            paid: [],
+            paid_am: [],
+            paid_pm: []
+          };
+          Object.keys(f).forEach(ty => {
+            var {
+              span
+            } = spanOf(ty);
+            if (span) f[ty].push({
+              unit,
+              span,
+              doctor: doc
+            });
+          });
+        }
+        if (/^paid/.test(type || '')) {
+          var {
+            span,
+            base
+          } = spanOf(type);
+          if (base) leaveBase[key][dk] = true;
+          if (span) (parts[key][dk] = parts[key][dk] || []).push({
+            unit,
+            span,
+            doctor: doc
+          });
         }
         if (first != null) (starts[dk] = starts[dk] || []).push([doc ? 'doctor' : unit, first]);
         if (shut(dk, u)) return;
         if (!mine.length) return;
         var inOwn = ownIn;
         if (type === 'paid_am' && inOwn != null && inOwn < 720) inOwn = hmToMin(own.in2);
-        var has = id => mine.some(x => (x.sl.baseSlotId || x.sl.id) === id),
+        var has = id => mine.some(x => (x.sl.baseSlotId || x.sl.id) === id && TT.thru(x.sl)),
           end = has('am_surg') && has('pm_surg') ? 930 : Math.max(...mine.map(x => x.r.e));
         var noSurg = !!flags[dk] && mine.every(x => {
-          var h = surgeryPeriodForSlot(x.sl);
-          return h && !flags[dk][h];
-        });
-        var byPlan = Math.min(...mine.map(x => x.o - (isSurg(x.sl) ? 30 : 15)));
+            var h = surgeryPeriodForSlot(x.sl);
+            return h && !flags[dk][h];
+          }),
+          surgUnknown = !flags[dk] && mine.every(x => !!surgeryPeriodForSlot(x.sl));
+        var byPlan = Math.min(...mine.map(x => x.o - TT.lead(x.sl)));
         var now = {
             noSurg,
+            surgUnknown,
             start: inOwn != null ? inOwn : mine.some(x => x.o !== x.r.s) ? byPlan : null,
             own: inOwn != null,
             slotStart: mine[0].r.s,
-            surg: isSurg(mine[0].sl),
+            lead: TT.lead(mine[0].sl),
             end: outOwn != null ? outOwn : end,
             ...(type === 'paid_am' && mine.length < whole.length ? {
               amStart: doc && ownIn == null ? whole[0].r.s : first
@@ -33478,17 +32362,55 @@ function tcPeopleAndPlans(all, from, to) {
         plans[key][dk] = was ? {
           ...(at(was) <= at(now) ? was : now),
           end: Math.max(was.end, now.end),
-          noSurg: was.noSurg && noSurg
+          noSurg: was.noSurg && noSurg,
+          surgUnknown: was.surgUnknown && surgUnknown
         } : now;
       });
     });
   });
-  Object.keys(taken).forEach(k => Object.entries(cal[k] || {}).forEach(([d, n]) => {
-    taken[k][d] = Math.max(taken[k][d] || 0, n);
+  Object.entries(parts).forEach(([k, m]) => Object.entries(m).forEach(([d, l]) => {
+    var j = TC.leaveJoin(l);
+    if (j.min != null) leaveMin[k][d] = j.min;
+    if (j.mix) leaveMix[k][d] = j.mix;
   }));
-  var inactive = code => d => {
-    var r = (code && status[code] || []).find(x => x && x.status !== '在職' && x.from && x.from <= d && d <= (x.to || '9999-12-31'));
-    return r ? r.status : null;
+  Object.keys(taken).forEach(k => {
+    var far = PP.pickRecs((opt || {}).picks, rosters[k] || [], d => !inside(d));
+    new Set([...(used[k] || []), ...Object.keys(far), ...days.filter(d => ((recs[k] || {})[d] || {}).leaveAs)]).forEach(d => {
+      var n = PP.SIZE[PP.leaveDay(nowOf(k, d), inside(d) ? (recs[k] || {})[d] : far[d]).as];
+      if (n) taken[k][d] = n;
+    });
+  });
+  Object.entries(frames).forEach(([k, m]) => Object.entries(m).forEach(([d, l]) => {
+    var now = nowOf(k, d),
+      slots = l.join(' ／ '),
+      r = (recs[k] || {})[d] || {},
+      q = pickOf(k, d),
+      calc = Object.fromEntries(Object.entries(calcs[k][d]).map(([ty, v]) => [ty, v.length ? v.map(x => TC.hm(x.span[0]) + '〜' + TC.hm(x.span[1])).join('・') + '、有休 ' + TC.hm(TC.leaveJoin(v).min) : '時間なし']));
+    (pickNow[k] = pickNow[k] || {})[d] = {
+      was: now,
+      slots,
+      calc,
+      text: PP.leaveSay(now) + '。その日の枠 ' + slots + (calc[r.leaveAs] ? '。計算 ' + calc[r.leaveAs] : '')
+    };
+    if (holdDiff(k, d)) (pickMust[k] = pickMust[k] || {})[d] = true;
+    if (!q) {
+      if (holdDiff(k, d)) (pickAsk[k] = pickAsk[k] || {})[d] = '名簿から消えた行（' + Object.keys(now).filter(x => hk.has(x)).map(x => PP.label(x)).join('、') + '）にも、この日の有休があります（' + PP.leaveSay(now) + '）。日数と有休の時間をそろえるため、有休の種類を選んでください';
+      return;
+    }
+    var ok = r.leaveOk || {},
+      said = '有休の種類を「' + PP.LEAVE[r.leaveAs] + '」と決め',
+      cur = '（いまは、' + PP.leaveSay(now) + '）',
+      diff = ok.calc ? Object.keys(calc).filter(ty => ok.calc[ty] !== calc[ty]) : [],
+      why = [q.state === 'moved' && '台帳かシフト表が変わりました' + cur, q.state === 'ok' && ok.slots !== slots && 'その日の枠が変わりました（' + ok.slots + ' → ' + slots + '）', q.state === 'ok' && diff.length && '有休の時間が変わりました（' + diff.map(ty => PP.LEAVE[ty] + ' ' + ok.calc[ty] + ' → ' + calc[ty]).join(' ／ ') + '）'].filter(Boolean);
+    var ask = q.state === 'old' ? said + 'てありますが、決めたときの台帳とシフト表の記録がありません' + cur + '。もう一度選んでください' : why.length ? said + 'たあとに、' + why.join('。') + '。もう一度選んでください' : !ok.calc ? said + 'てありますが、決めたときの有休の時間の記録がありません。もう一度選んでください' : '';
+    if (ask) (pickAsk[k] = pickAsk[k] || {})[d] = ask;
+  }));
+  var inactive = p => {
+    var l = (p.code && status[p.code] || []).filter(x => x && x.status !== '在職' && x.from && PP.ownsStatus(book, p.keys, p.code, x.from));
+    return d => {
+      var r = l.find(x => x.from <= d && d <= (x.to || '9999-12-31'));
+      return r ? r.status : null;
+    };
   };
   return {
     people,
@@ -33496,8 +32418,21 @@ function tcPeopleAndPlans(all, from, to) {
     leaves,
     leaveMin,
     leaveBase,
+    leaveMix,
+    pickAsk,
+    pickNow,
+    pickMust,
+    holdKeys: [...hk],
     taken,
+    clash,
     inactive,
+    recs,
+    src,
+    clash2,
+    ask: team.ask,
+    nowOf,
+    used,
+    rosters,
     startsOn: (d, unit) => (starts[d] || []).filter(x => !unit || x[0] === unit).map(x => x[1])
   };
 }
@@ -33518,6 +32453,10 @@ function loadXlsx() {
   });
   return xlsxLoading;
 }
+var {
+  off: _off,
+  ...LEAVE_AS
+} = PP.LEAVE;
 function PunchEdit({
   person,
   date,
@@ -33525,7 +32464,17 @@ function PunchEdit({
   plan,
   off,
   offMin,
+  autoMin,
+  both,
+  may,
+  fixes,
+  newer,
+  conflict,
+  ask,
+  asis,
+  must,
   locked,
+  onTry,
   onSave,
   onSkip,
   onClose
@@ -33537,8 +32486,15 @@ function PunchEdit({
       out2: '',
       mark: '',
       leave: '',
+      leaveAs: '',
+      rest: '',
       ...(rec || {}),
-      why: ''
+      r0: !!rec && rec.rest === 'none',
+      r1: (rec && rec.rest && rec.rest !== 'none' && rec.rest || '').split('-')[0] || '',
+      r2: (rec && rec.rest || '').split('-')[1] || '',
+      why: '',
+      twice: false,
+      again: ''
     }),
     [err, setErr] = useState(''),
     [busy, setBusy] = useState(false);
@@ -33546,17 +32502,56 @@ function PunchEdit({
       ...v,
       [k]: e.target.value
     }),
-    d = new Date(date + 'T00:00');
+    d = new Date(date + 'T00:00'),
+    own = off ? TC.ownLeave(v.leave, autoMin) : null,
+    points = [...new Set([...(may || []).filter(x => !x.startsWith('有休の時間 ')), ...(own && own.over ? [own.over] : [])])],
+    keep = v.twice && v.mark === 'bereave',
+    byRule = person.unit === 'clerk' && person.emp === 'fulltime' && !person.empNo && !v.in2;
   var save = async () => {
-    var [a, b, c, e] = ['in', 'out', 'in2', 'out2'].map(k => TC.toMin(v[k]));
-    if (b != null && a == null) return setErr('出勤の時刻も入れてください。');
-    if (a != null && b != null && b <= a || c != null && (b == null || c < b) || e != null && (c == null || e <= c)) return setErr('時刻の順番を確かめてください。');
-    if (v.leave && !/^\d{1,2}:[0-5]\d$/.test(v.leave)) return setErr('有休の時間は、8:00 のように入れてください。');
+    var wrong = TC.order(v),
+      pad = t => String(t).padStart(5, '0'),
+      rest = v.r0 ? 'none' : v.r1 || v.r2 ? pad(v.r1) + '-' + pad(v.r2) : '',
+      was = rec && rec.rest || '';
+    if (rest && !v.r0 && (!v.r1 || !v.r2 || !TC.restSpan(rest))) return setErr('確かめた休憩の、始まりと終わりの時刻を確かめてください。');
+    if (rest && !v.r0) {
+      var w = TC.calcDay({
+        ...v,
+        rest
+      }, false, null);
+      if (!w || w.bad) return setErr((w ? w.bad : '出勤と退勤の時刻を先に入れてください') + '。');
+    }
+    var decided = ask ? !!v.again : (v.leaveAs || '') !== (rec && rec.leaveAs || ''),
+      leaveAs = !ask ? v.leaveAs : v.again === 'asis' ? '' : v.again || rec && rec.leaveAs || '';
+    if (decided && !v.why.trim()) return setErr('有休の種類を決めた理由を書いてください。例　本人に確かめた。');
+    if (rest !== was && !v.why.trim()) return setErr('休憩を入れたり直したりした理由を書いてください。例　本人に確かめた。');
+    if (v.out && !v.in && !keep) return setErr('出勤の時刻も入れてください。');
+    if (wrong || v.in2 && !v.out || v.out2 && !v.in2) return setErr('時刻の順番を確かめてください。' + (wrong ? wrong + '。' : ''));
+    if (own && own.bad) return setErr(own.bad + '。');
+    if (own && own.over && !v.twice) return setErr(own.over + '。まちがいでなければ、上の「このまま数える」を選び、理由を書いてください。');
+    if (v.twice && !v.why.trim()) return setErr(both ? '有休と勤務の両方を数える理由を書いてください。' : 'このまま数える理由を書いてください。');
     if (locked && !v.why.trim()) return setErr('この期間は鍵がかかっています。直す理由を書くと、保存できます。');
+    var {
+        r0,
+        r1,
+        r2,
+        again,
+        ...x
+      } = v,
+      out = {
+        ...x,
+        rest,
+        leaveAs,
+        decided
+      };
+    if (rest && !v.r0) {
+      var y = onTry(out),
+        _w3 = y && y.w;
+      if (_w3 && _w3.bad) return setErr((_w3.firstIn > TC.toMin(v.in) ? '給与は、出勤の ' + v.in + ' ではなく、予定の ' + TC.hm(_w3.firstIn) + ' から数えます。' : '') + _w3.bad + '。');
+    }
     setBusy(true);
     setErr('');
     try {
-      await onSave(v);
+      await onSave(out);
     } catch (x) {
       setErr(x.message || '保存できませんでした。');
       setBusy(false);
@@ -33617,13 +32612,158 @@ function PunchEdit({
       color: '#64748B',
       margin: '4px 0 14px'
     }
-  }, plan ? 'シフトの予定 ' + TC.hm(TC.planStart(plan, person.unit)) + '〜' + TC.hm(plan.end) : 'シフトの予定はありません'), React.createElement("div", {
+  }, plan ? 'シフトの予定 ' + TC.hm(TC.planStart(plan, person.unit)) + '〜' + TC.hm(plan.end) : 'シフトの予定はありません'), newer && React.createElement("div", {
+    "data-newer": "1",
+    style: {
+      background: '#FFFBEB',
+      color: '#92400E',
+      borderRadius: 8,
+      padding: '8px 12px',
+      fontSize: 14,
+      marginBottom: 12
+    }
+  }, React.createElement("b", null, "ほかの端末で、この日が先に変わりました。"), "いま保存されている内容：", rec && PP.CORE.some(k => rec[k]) ? [PP.clock(rec), rec.mark && (TC.MARKS[rec.mark] || rec.mark), rec.leave && '有休' + rec.leave, rec.rest && '休憩' + TC.restText(rec.rest), rec.leaveAs && LEAVE_AS[rec.leaveAs]].filter(Boolean).join('、') : '打刻なし', rec && rec.memo ? '（理由：' + rec.memo + '）' : '', React.createElement("br", null), "下の欄は、あなたが入れた内容のままです。"), fixes && fixes.length > 0 && React.createElement("div", {
+    style: {
+      background: '#FEF2F2',
+      color: '#991B1B',
+      borderRadius: 8,
+      padding: '8px 12px',
+      fontSize: 14,
+      marginBottom: 12
+    }
+  }, fixes.join('。'), "。"), (both || points.length > 0) && React.createElement("div", {
+    style: {
+      border: '1px solid #FCD34D',
+      background: '#FFFBEB',
+      borderRadius: 8,
+      padding: '10px 12px',
+      fontSize: 14,
+      marginBottom: 12
+    }
+  }, React.createElement("label", {
+    style: {
+      display: 'flex',
+      gap: 8,
+      alignItems: 'flex-start',
+      cursor: 'pointer'
+    }
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: v.twice,
+    onChange: e => setV({
+      ...v,
+      twice: e.target.checked
+    }),
+    style: {
+      width: 20,
+      height: 20,
+      flex: 'none'
+    }
+  }), React.createElement("span", null, React.createElement("b", null, both ? '有休と勤務の、両方を数える' : 'このまま数える'), React.createElement("br", null), points.map(x => React.createElement("span", {
+    key: x
+  }, "・", x, React.createElement("br", null))), "確かめた日だけ選び、下に理由を書いてください。あとで打刻・有休・予定が変わると、もう一度確かめます。", both ? '片方がまちがいなら、選ばずに、打刻かシフトの有休を直してください。' : 'まちがいなら、選ばずに直してください。')), rec && rec.both && React.createElement("div", {
+    style: {
+      marginTop: 6,
+      color: '#475569'
+    }
+  }, "前に確かめた記録：", rec.both.why, rec.both.who ? '（' + rec.both.who + '）' : '')), ask && React.createElement("label", {
+    style: {
+      display: 'grid',
+      gap: 4,
+      fontSize: 13,
+      color: '#475569',
+      marginBottom: 12
+    }
+  }, "有休の種類（もう一度選ぶ）", React.createElement("select", {
+    "data-again": "1",
+    value: v.again,
+    onChange: set('again'),
+    style: {
+      fontSize: 15,
+      padding: '9px 10px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      background: '#fff'
+    }
+  }, React.createElement("option", {
+    value: ""
+  }, "ここから選ぶ"), !conflict && !must && React.createElement("option", {
+    value: "asis"
+  }, "台帳とシフト表のとおり（", LEAVE_AS[asis] || (asis === 'off' ? '休み' : LEAVE_AS.none), "）"), Object.entries(LEAVE_AS).map(([k, l]) => React.createElement("option", {
+    key: k,
+    value: k
+  }, l))), rec && rec.leaveOk && React.createElement("span", null, "前に決めた記録：", LEAVE_AS[rec.leaveAs], rec.leaveOk.why ? '　' + rec.leaveOk.why : '', rec.leaveOk.who ? '（' + rec.leaveOk.who + '）' : '')), !ask && (conflict || v.leaveAs) && React.createElement("label", {
+    style: {
+      display: 'grid',
+      gap: 4,
+      fontSize: 13,
+      color: '#475569',
+      marginBottom: 12
+    }
+  }, "有休の種類", conflict ? '（台帳は' + LEAVE_AS[conflict.ledger] + '、シフト表は' + LEAVE_AS[conflict.sheet] + '）' : '', React.createElement("select", {
+    value: v.leaveAs || '',
+    onChange: set('leaveAs'),
+    style: {
+      fontSize: 15,
+      padding: '9px 10px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      background: '#fff'
+    }
+  }, React.createElement("option", {
+    value: ""
+  }, "正しいほうを選ぶ"), Object.entries(LEAVE_AS).map(([k, l]) => React.createElement("option", {
+    key: k,
+    value: k
+  }, l)))), React.createElement("div", {
     style: {
       display: 'grid',
       gridTemplateColumns: '1fr 1fr',
       gap: 12
     }
-  }, f('in', '出勤'), f('out', '退勤'), f('in2', '中抜けのあとの出勤'), f('out2', '中抜けのあとの退勤')), React.createElement("label", {
+  }, f('in', '出勤'), f('out', '退勤'), f('in2', '中抜けのあとの出勤'), f('out2', '中抜けのあとの退勤')), person.unit !== 'doctor' && React.createElement("div", {
+    "data-rest": "1",
+    style: {
+      marginTop: 12
+    }
+  }, React.createElement("div", {
+    style: {
+      fontSize: 13,
+      color: '#475569',
+      marginBottom: 4
+    }
+  }, byRule ? '休憩（常勤クラークは、昼の打刻がなければ、8時間を超える日は60分、6時間を超える日は45分を引きます。ちがっていたと申し出があった日だけ、実際の休憩を入れる）' : '打刻していない休憩（本人に確かめて、取っていたときだけ入れる。入れた分だけ勤務時間から引きます）'), React.createElement("div", {
+    style: {
+      display: 'grid',
+      gridTemplateColumns: '1fr 1fr',
+      gap: 12
+    }
+  }, f('r1', '休憩の始まり'), f('r2', '休憩の終わり')), byRule && React.createElement("label", {
+    style: {
+      display: 'flex',
+      gap: 8,
+      alignItems: 'center',
+      fontSize: 14,
+      marginTop: 8,
+      cursor: 'pointer'
+    }
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: v.r0,
+    onChange: e => setV({
+      ...v,
+      r0: e.target.checked,
+      ...(e.target.checked ? {
+        r1: '',
+        r2: ''
+      } : {})
+    }),
+    style: {
+      width: 20,
+      height: 20,
+      flex: 'none'
+    }
+  }), "休憩を取れなかった（引かない）")), React.createElement("label", {
     style: {
       display: 'grid',
       gap: 4,
@@ -33666,7 +32806,12 @@ function PunchEdit({
       borderRadius: 8,
       width: 120
     }
-  })), React.createElement("label", {
+  }), React.createElement("span", {
+    "data-leave-hint": "1",
+    style: {
+      color: own && (own.bad || own.over) ? '#991B1B' : '#475569'
+    }
+  }, !v.leave ? '' : own && own.bad ? own.bad : own && own.min != null ? '入れた時間は ' + TC.dur(own.min) + (autoMin != null ? '。予定から計算した ' + TC.hm(autoMin) + (own.min === autoMin ? ' と同じです' : own.min > autoMin ? ' より ' + TC.hm(own.min - autoMin) + ' 長くなっています' : ' より ' + TC.hm(autoMin - own.min) + ' 短くなっています') : '') : '')), React.createElement("label", {
     style: {
       display: 'grid',
       gap: 4,
@@ -33674,7 +32819,7 @@ function PunchEdit({
       color: '#475569',
       marginTop: 12
     }
-  }, "直す理由（自由に書けます", locked ? '。鍵がかかっているので必ず書く' : '。書かなくても保存できます', "）", React.createElement("textarea", {
+  }, "直す理由（自由に書けます", (ask ? v.again : (v.leaveAs || '') !== (rec && rec.leaveAs || '')) ? '。有休の種類を決めるので必ず書く' : v.twice ? both ? '。両方を数えるので必ず書く' : '。このまま数えるので必ず書く' : locked ? '。鍵がかかっているので必ず書く' : '。書かなくても保存できます', "）", React.createElement("textarea", {
     value: v.why,
     onChange: set('why'),
     maxLength: 300,
@@ -33716,22 +32861,17 @@ function PunchEdit({
     }
   }, err), React.createElement("button", {
     disabled: busy,
-    onClick: () => {
-      if (!v.why.trim()) return setErr('打刻しない理由を、上の「直す理由」に書いてください。例　理事職なので、打刻する必要がない');
-      if (window.confirm(person.name + ' を、毎月の集計とExcelから外します。\n理由：' + v.why.trim() + '\n「月末の締め」のいちばん下から、いつでも戻せます。')) onSkip(v.why.trim());
-    },
+    onClick: () => onSkip(v.why.trim()),
     style: {
       border: 'none',
       background: 'none',
       color: '#185FA5',
       fontSize: 14,
+      padding: '10px 0 0',
       textDecoration: 'underline',
-      cursor: 'pointer',
-      padding: '6px 0',
-      marginTop: 10,
-      textAlign: 'left'
+      cursor: 'pointer'
     }
-  }, "この人はいつも打刻しない（毎月の集計から外す）"), React.createElement("div", {
+  }, "この人はいつも打刻しない（期間を決めて、集計から外す）"), React.createElement("div", {
     style: {
       display: 'flex',
       gap: 10,
@@ -33764,14 +32904,24 @@ function PunchEdit({
   }, busy ? '保存中…' : '保存'))));
 }
 var LOG_WORD = {
+  rule: '診察室と夜診察勤務',
   in: '出勤',
   out: '退勤',
   in2: '中抜けのあとの出勤',
   out2: '中抜けのあとの退勤',
   mark: 'この日の扱い',
   leave: '有休の時間',
+  leaveAs: '有休の種類',
+  leaveOk: '有休の種類を決めた理由',
+  rest: '本人に確かめた休憩',
+  skip: '除外',
+  shut: '休診',
+  ok: '確かめた項目',
   inReason: '出勤の理由',
   outReason: '退勤の理由',
+  both: '有休と勤務の両方を数える',
+  join: 'ほかの名簿の打刻（二重に数えない）',
+  same: '本人の確認',
   slots: '枠',
   off: '休み',
   time: '個別の時刻',
@@ -33787,58 +32937,351 @@ var LOG_OFF = {
   pm: '午後'
 };
 function logChange(x) {
-  var say = (k, v) => v == null || v === '' ? 'なし' : k === 'time' ? [[v.in, v.out], [v.in2, v.out2]].filter(a => a[0] || a[1]).map(a => (a[0] || '') + '〜' + (a[1] || '')).join('、') : k === 'mark' ? TC.MARKS[v] || v : LOG_OFF[v] || String(v);
+  var say = (k, v) => v == null || v === '' ? 'なし' : k === 'rule' ? '診察室' + v.rooms + 'つ、割増' + (v.nightOn ? v.nightFrom + 'から' : 'なし') : k === 'time' ? [[v.in, v.out], [v.in2, v.out2]].filter(a => a[0] || a[1]).map(a => (a[0] || '') + '〜' + (a[1] || '')).join('、') : k === 'mark' ? TC.MARKS[v] || v : k === 'leaveAs' ? LEAVE_AS[v] || v : k === 'rest' ? TC.restText(v) : LOG_OFF[v] || String(v);
+  if ((x.after || {}).other !== undefined) return ['内容が変わりました'];
   var b = x.before || {},
     a = x.after || {};
-  var out = Object.keys(LOG_WORD).filter(k => JSON.stringify(b[k]) !== JSON.stringify(a[k])).flatMap(k => k === 'slots' ? [['はずした枠', (b[k] || []).filter(v => !(a[k] || []).includes(v))], ['足した枠', (a[k] || []).filter(v => !(b[k] || []).includes(v))]].filter(z => z[1].length).map(z => z[0] + '：' + z[1].join('、')) : [LOG_WORD[k] + '：' + say(k, b[k]) + ' → ' + say(k, a[k])]);
+  var out = Object.keys(LOG_WORD).filter(k => JSON.stringify(b[k]) !== JSON.stringify(a[k])).flatMap(k => k === 'slots' ? [['はずした枠', (b[k] || []).filter(v => !(a[k] || []).includes(v))], ['足した枠', (a[k] || []).filter(v => !(b[k] || []).includes(v))]].filter(z => z[1].length).map(z => z[0] + '：' + z[1].join('、')) : [(k === 'both' && /確かめた点/.test(String(a[k] || b[k] || '')) ? 'このまま数える' : LOG_WORD[k]) + '：' + say(k, b[k]) + ' → ' + say(k, a[k])]);
   return out.length ? out : b.memo !== a.memo ? ['理由だけを書いた'] : out;
+}
+function tcCalc(st, per, today) {
+  var base = tcPeopleAndPlans(st.all, per.from, per.to, st.recs, {
+      book: st.book,
+      same: st.set.same,
+      picks: st.picks
+    }),
+    skips = st.set.skips || [],
+    old = st.set.skip || {};
+  var fixed = Object.fromEntries((((st.lock || {}).sheet || {}).people || []).flatMap(p => (p.keys || [p.key]).map(k => [k, p]))),
+    people = base.people.map(p => {
+      var f = fixed[p.key] || p.keys.map(k => fixed[k]).find(Boolean);
+      return f ? {
+        ...p,
+        code: f.code,
+        name: f.name,
+        emp: f.emp,
+        empNo: false,
+        unit: f.unit,
+        noJudge: f.noJudge,
+        granted: f.granted
+      } : p;
+    }),
+    has = (p, k) => p.keys.includes(k),
+    oldOf = p => p.keys.map(k => old[k]).find(Boolean);
+  var nightFrom = TT.nightFrom(st.all),
+    twoSkips = {},
+    skipOn = p => d => {
+      var m = [...new Set(skips.filter(q => has(p, q.key) && (q.from || '') <= d && d <= (q.to || '9999-12-31')).map(q => q.mode))];
+      if (m.length < 2) return m[0] || null;
+      (twoSkips[p.key] = twoSkips[p.key] || []).push(d);
+      return 'punch';
+    };
+  var all = people.map(p => TC.sumPerson(p, {
+    from: per.from,
+    to: per.to,
+    today,
+    recs: base.recs[p.key],
+    plan: base.plans[p.key],
+    leave: base.leaves[p.key],
+    leaveMin: base.leaveMin[p.key],
+    leaveBase: base.leaveBase[p.key],
+    leaveMix: base.leaveMix[p.key],
+    leaveAsk: base.pickAsk[p.key],
+    taken: base.taken[p.key],
+    conflict: base.clash[p.key],
+    inactive: base.inactive(p),
+    startsOn: base.startsOn,
+    skipOn: skipOn(p),
+    nightFrom
+  }));
+  var notYet = r => r.person.hired > per.to && !r.person.keys.some(k => fixed[k]) && !TC.hasData(r) && !r.fix.length && !r.list.some(x => x.off || x.rec && (x.rec.in || x.rec.out || x.rec.in2 || x.rec.out2)),
+    later = all.filter(r => TC.inExcel(r) && notYet(r));
+  var rows = all.filter(r => !oldOf(r.person) && TC.inExcel(r) && !notYet(r)),
+    tax = rows.map(r => TC.taxRow(r, ORG_CONFIG.taxGroupName));
+  var md = d => +d.slice(5, 7) + '/' + +d.slice(8),
+    nm = x => String(x || '').replace(/[\s　]/g, ''),
+    checks = [],
+    keys = rows.map(r => r.person.keys);
+  rows.forEach(r => r.fix.forEach(x => checks.push({
+    id: 'day_' + r.person.key + '_' + x.d,
+    d: x.d,
+    text: md(x.d) + '（' + DAY_JP[new Date(x.d + 'T00:00').getDay()] + '）' + r.person.name + '　' + x.fixes.join('、'),
+    edit: {
+      person: r.person,
+      row: x
+    }
+  })));
+  checks.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  base.ask.forEach(q => {
+    var id = 'dup_' + q.code + '_' + q.a + '_' + q.b;
+    if (!q.said) checks.push({
+      id,
+      text: '職員番号 ' + q.code + ' を、' + q.na + '（' + PP.label(q.a) + '）と' + q.nb + '（' + PP.label(q.b) + '）が使っています。同じ人ですか、別の人ですか',
+      link: q,
+      go: 'staff'
+    });else if ([q.a, q.b].every(k => rows.some(r => has(r.person, k)))) checks.push({
+      id,
+      text: '職員番号 ' + q.code + ' を、別の2人（' + q.na + '、' + q.nb + '）が使っています。Excelでは同じ番号の行が2つになります',
+      go: 'staff',
+      pass: true
+    });
+  });
+  if (!st.lock) PP.renames(st.book, st.set.same).filter(q => people.some(p => has(p, q.key))).forEach(q => checks.push({
+    id: 'name_' + q.key + '_' + q.now,
+    text: PP.label(q.key) + ' の名前が、' + q.was + ' から ' + q.now + ' に変わりました。同じ人（改姓や書きまちがいの直し）ですか',
+    rename: q
+  }));
+  rows.filter(r => r.person.lost).forEach(r => checks.push({
+    id: 'lost_' + r.person.key,
+    text: r.person.name + ' の打刻が' + r.list.length + '日分あります。だれの打刻か分からないので、名前を確かめて名簿に戻すか、集計から外してください',
+    skip: r.person,
+    go: 'staff'
+  }));
+  rows.filter(r => r.person.gone && !r.person.lost).forEach(r => checks.push({
+    id: 'gone_' + r.person.key,
+    text: r.person.name + ' は名簿から消えていますが、この期間に打刻か有休があります。この表には入れてあります',
+    go: 'staff',
+    pass: true
+  }));
+  rows.forEach(r => {
+    var x = r.list.filter(x => x.rec && x.w && base.inactive(r.person)(x.d) === '退職');
+    if (x.length) checks.push({
+      id: 'left_' + r.person.key,
+      text: r.person.name + ' は「退職」になっていますが、' + md(x[0].d) + 'など' + x.length + '日分の勤務があります。同じ職員番号を使っていた前の人の記録でないか、確かめてください',
+      go: 'staff',
+      pass: true
+    });
+  });
+  people.filter(p => twoSkips[p.key] && !oldOf(p)).forEach(p => {
+    var l = twoSkips[p.key];
+    checks.push({
+      id: 'skip2_' + p.key,
+      text: p.name + '　「打刻不要」と「提出表に載せない」の、扱いが2つ重なっています（' + md(l[0]) + (l.length > 1 ? 'など' + l.length + '日分' : '') + '）。どちらか1つにしてください',
+      skip: p
+    });
+  });
+  people.filter(oldOf).forEach(p => checks.push({
+    id: 'old_' + p.key,
+    text: p.name + '　集計から外す期間が決まっていません',
+    skip: p
+  }));
+  var group = (id, title, list, go) => list.length && checks.push({
+      id,
+      text: title + '（' + list.length + '件）：' + list.join('、'),
+      go,
+      pass: true
+    }),
+    ask = [],
+    corr = [];
+  group('code', '職員番号がない人。Excelの1列目が空になります', rows.filter(r => !r.person.code).map(r => r.person.name), 'staff');
+  var typeOf = {
+      paid_full: 'paid',
+      paid_am: 'paid_am',
+      paid_pm: 'paid_pm',
+      off: 'off'
+    },
+    word = {
+      paid_full: '有休の申請',
+      paid_am: '午前有休の申請',
+      paid_pm: '午後有休の申請',
+      off: '休みの申請',
+      work_wish: '出勤できる日の申請'
+    },
+    inPer = d => d >= per.from && d <= per.to;
+  Object.entries(st.asks || {}).forEach(([unit, a]) => {
+    var u = (st.all || {})[unit] || {},
+      who = sid => (u.staff || []).find(s => String(s.id) === String(sid));
+    Object.entries(a.requests || {}).filter(([d]) => inPer(d)).forEach(([d, m]) => Object.entries(m || {}).forEach(([sid, q]) => {
+      var s = who(sid);
+      if (!q || !s) return;
+      if (q.type === 'work_wish' ? !!q.decision : !typeOf[q.type] || (((u.tmps || {})[d] || {})[sid] || {}).type === typeOf[q.type]) return;
+      ask.push(md(d) + ' ' + s.name + ' ' + word[q.type]);
+    }));
+    (a.corrections || []).filter(c => (c.status || 'pending') === 'pending' && inPer(c.date || '')).forEach(c => corr.push(md(c.date) + ' ' + (c.staffName || c.code)));
+  });
+  group('ask', 'まだ返事をしていない休みなどの申請', ask, 'paid');
+  group('corr', 'まだ返事をしていない打刻の修正の申請', corr, 'timecard');
+  group('cert', 'まだ確かめていない遅延証明書', (st.certs || []).filter(c => inPer(c.date)).map(c => md(c.date) + ' ' + (c.name || c.code)), 'timecard');
+  var anesOk = !!st.anes && (st.anes.status || 'ok') === 'ok';
+  if (st.anesUsed && !anesOk) checks.push({
+    id: 'anes',
+    text: '麻酔科医の支払予定が、' + (st.anes ? 'まだ確定していません' : 'まだありません') + '。Excelの2枚目が付きません',
+    pass: true
+  });
+  var anesIn = TC.anesRead(anesOk ? st.anes : null);
+  anesIn.bad.forEach((x, i) => checks.push({
+    id: 'anesbad_' + i,
+    text: '麻酔科医の支払予定：' + x + '。カルテ点検アプリの「麻酔科給与」で直して、確定し直してください'
+  }));
+  var oks = (st.set.oks || {})[per.from] || {};
+  checks.forEach(c => {
+    var k = oks[c.id];
+    if (c.pass && k && k.text === c.text) c.ok = k;
+  });
+  var anes = anesIn.anes,
+    left = checks.filter(c => !c.ok);
+  var lastOut = (st.issued || [])[(st.issued || []).length - 1] || null,
+    face = x => JSON.stringify([x.rows, x.anes ? TC.anesRead(x.anes).anes.doctors : null]),
+    issued = lastOut && face(lastOut.sheet) === face({
+      rows: tax,
+      anes
+    }) ? lastOut : null;
+  var book = st.book || {},
+    late = rows.filter(r => !TC.hasData(r) && !r.fix.length && r.person.keys.every(k => (book[k] || []).length && (book[k][0].from || '') > per.to)),
+    outs = all.filter(r => r.outDays > 0 && !oldOf(r.person));
+  var near = rows.map(r => [r, r.list.filter(x => x.near)]).filter(x => x[1].length).map(([r, l]) => r.person.name + ' は、休憩が5分以内の差で足りない日が' + l.length + '日あります（' + l.map(x => md(x.d) + ' ' + x.w.brk + '分').join('、') + '）。給与は打刻のとおりに計算しています');
+  var long = rows.flatMap(r => r.list.filter(x => x.longRest).map(x => r.person.name + ' の' + md(x.d) + 'は、本人に確かめた休憩が、働いた時間より長くなっています（' + x.longRest + '）。入れまちがいでないか、確かめてください'));
+  var info = [...near, ...long, ...later.map(r => r.person.name + ' は、入職日（' + md(r.person.hired) + '）がこの期間のあとなので、Excelに載せていません'), ...late.map(r => r.person.name + ' は、この期間のあとに名簿に入りました。' + (r.person.hired ? '入職日（' + md(r.person.hired) + '）はこの期間の終わりまでなので、' : '入職日が名簿に入っていないので、この期間に在籍していたか分かりません。') + 'Excelには空の行で入ります。載せないときは、' + (r.person.hired ? '' : 'スタッフの画面で入職日を入れるか、') + '下の「この期間に勤務がない人」で名前を押してください'), ...outs.map(r => r.person.name + ' は、' + r.outDays + '日分をExcelに載せない決まりになっています'), ...(checks.filter(c => c.id === 'anes').length || !st.anes ? [] : ['麻酔科医の支払予定は、カルテ点検アプリで確定したものを、そのまま2枚目に入れます'])];
+  return {
+    info,
+    lastOut,
+    issued,
+    all,
+    rows,
+    tax,
+    keys,
+    anes,
+    checks,
+    left,
+    src: base,
+    skips: skips.filter(q => (q.from || '') <= per.to && (q.to || '9999-12-31') >= per.from),
+    oldSkips: people.filter(oldOf),
+    people,
+    sign: JSON.stringify([tax, keys, anes, checks.map(c => [c.id, c.text])])
+  };
+}
+function tcRowsDiff(old, now, ok, nk) {
+  var say = v => v === '' || v == null ? 'なし' : v,
+    no = x => x[0] ? '（職員番号 ' + x[0] + '）' : '（職員番号なし）',
+    cells = (o, n) => o.map((v, i) => i > 2 && String(v ?? '') !== String(n[i] ?? '') ? n[1] + '：' + TC.HEADER[i] + ' ' + say(v) + ' → ' + say(n[i]) : null).filter(Boolean);
+  return PP.pairs(old, now, ok, nk).flatMap(({
+    kind,
+    o,
+    n
+  }) => kind === 'new' ? [n[1] + no(n) + '：あとの表だけにいます' + (l => l ? '。同じ職員番号を ' + l[1] + ' も使っています。別の人なら、番号と打刻が混ざっていないか確かめてください' : '')(n[0] && [...old, ...now].find(q => q[0] === n[0] && PP.norm(q[1]) !== PP.norm(n[1])))] : kind === 'gone' ? [o[1] + no(o) + '：あとの表にいません'] : kind === 'other' ? ['職員番号 ' + o[0] + ' の人が替わっています：' + o[1] + ' → ' + n[1] + '。別の人なら、前の人の打刻・有休・申請が混ざっていないか確かめてください', ...cells(o, n)] : [kind === 'maybe' && n[1] + no(n) + '：番号と名前は同じですが、名簿の行がちがいます。登録し直した同じ人か、別の人か、確かめてください', PP.norm(o[1]) !== PP.norm(n[1]) && '名前が変わっています（名簿の同じ人）：' + o[1] + ' → ' + n[1], String(o[0] || '') !== String(n[0] || '') && n[1] + '：職員番号 ' + say(o[0]) + ' → ' + say(n[0]), ...cells(o, n)].filter(Boolean));
+}
+function tcSheetKeys(x) {
+  return !x || Array.isArray(x) ? null : x.keys || (x.rows || []).map(r => (x.people || []).filter(p => (p.code || '') === (r[0] || '') && PP.norm(p.name) === PP.norm(r[1])).flatMap(p => p.keys || [p.key]));
+}
+function tcSnapshot(st, per, calc) {
+  var cut = m => Object.fromEntries(Object.entries(m || {}).filter(([d]) => d >= per.from && d <= per.to)),
+    units = {};
+  ['nurse', 'clerk', 'doctor'].forEach(u => {
+    var j = (st.all || {})[u] || {},
+      k = {};
+    ['slots', 'slotSchedule', 'baseShift', 'paidLeave', 'staffStatus'].forEach(f => {
+      if (j[f] !== undefined) k[f] = j[f];
+    });
+    ['asgn', 'manualExclusions', 'tmps', 'dayTimes', 'clerkTimes', 'surgeryFlags', 'manualClosedDays'].forEach(f => {
+      if (j[f]) k[f] = cut(j[f]);
+    });
+    k.staff = (j.staff || []).map(({
+      id,
+      name,
+      fullName,
+      code,
+      cond,
+      notes
+    }) => ({
+      id,
+      name,
+      fullName,
+      code,
+      cond,
+      notes
+    }));
+    units[u] = k;
+  });
+  var sh = (st.all || {}).shared || {};
+  return {
+    v: 4,
+    ver: window.SHIFT_BUILD,
+    issued: calc.issued ? calc.issued.ver : null,
+    stamp: st.stamp,
+    header: TC.HEADER,
+    rows: calc.tax,
+    keys: calc.keys,
+    anes: calc.anes,
+    file: TC.fileName(per.from, per.to, ORG_CONFIG.taxFileName),
+    people: calc.people.map(({
+      key,
+      keys,
+      id,
+      unit,
+      sheet,
+      code,
+      name,
+      emp,
+      noJudge,
+      granted
+    }) => ({
+      key,
+      keys,
+      id,
+      unit,
+      sheet,
+      code,
+      name,
+      emp,
+      noJudge,
+      granted
+    })),
+    checks: calc.checks.map(({
+      id,
+      text,
+      ok
+    }) => ({
+      id,
+      text,
+      ok
+    })),
+    input: {
+      all: {
+        shared: {
+          manualClosedDays: cut(sh.manualClosedDays),
+          staffStatus: sh.staffStatus || {},
+          clinicRules: sh.clinicRules
+        },
+        ...units
+      },
+      recs: st.recs,
+      set: st.set,
+      book: st.book
+    }
+  };
 }
 function CloseLock({
   per,
-  rows,
-  ready,
+  st,
+  calc,
+  any,
   today,
-  fixN,
-  tick,
-  onLock
+  busy: outer,
+  onClose,
+  onChanged
 }) {
-  var [st, setSt] = useState(null),
+  var [log, setLog] = useState(null),
     [busy, setBusy] = useState(false),
     [err, setErr] = useState(''),
     [all, setAll] = useState(false),
-    [diff, setDiff] = useState(false);
-  var get = async q => {
-    var r = await sbFetch(SUPABASE_URL + '/rest/v1/' + q, {
-      cache: 'no-store',
-      headers: tcHeaders()
-    });
-    if (!r.ok) throw new Error(String(r.status));
-    return r.json();
-  };
-  var load = async () => {
-    var [c, l] = await Promise.all([get('closed_periods?select=*&opened_at=is.null&d_from=eq.' + per.from), get('change_log?select=*&order=n.desc&limit=1000&day=gte.' + per.from + '&day=lte.' + per.to)]);
-    return {
-      for: per.from,
-      lock: c[0] || null,
-      log: l
-    };
-  };
+    [diff, setDiff] = useState(false),
+    lock = st.lock;
   useEffect(() => {
     var alive = true;
     setErr('');
     setDiff(false);
-    load().then(x => alive && setSt(x)).catch(() => alive && setSt({
-      for: per.from,
-      off: true
-    }));
+    sbFetch(SUPABASE_URL + '/rest/v1/change_log?select=*&order=n.desc&limit=1000&or=' + encodeURIComponent('(and(day.gte.' + per.from + ',day.lte.' + per.to + '),kind.in.(集計の除外,本人の確認))'), {
+      cache: 'no-store',
+      headers: tcHeaders()
+    }).then(async r => {
+      if (!r.ok) throw new Error();
+      var l = await r.json();
+      if (alive) setLog(l);
+    }).catch(() => alive && setErr('直した記録を読み込めませんでした。'));
     return () => {
       alive = false;
     };
-  }, [per.from, tick]);
-  useEffect(() => {
-    if (st) onLock(st.lock ? st.for : null);
   }, [st]);
-  if (!st || st.for !== per.from) return null;
   var card = {
       background: '#fff',
       border: '1px solid #E2E8F0',
@@ -33856,60 +33299,96 @@ function CloseLock({
       fontSize: 14,
       cursor: 'pointer'
     };
-  if (st.off) return React.createElement("div", {
-    style: {
-      ...card,
-      fontSize: 14,
-      color: '#92400E'
-    }
-  }, "鍵と、直した記録を読み込めませんでした。画面を読み込み直してください。");
-  var call = async (f, body) => {
+  var open = async () => {
+    var reason = window.prompt('鍵をはずす理由を書いてください。\n（1か所だけ直すときは、鍵をはずさなくても、理由を書けば直せます）');
+    if (!reason || !reason.trim()) return;
     setBusy(true);
     setErr('');
     try {
-      var r = await sbFetch(SUPABASE_URL + '/rest/v1/rpc/' + f, {
+      var r = await sbFetch(SUPABASE_URL + '/rest/v1/rpc/open_period', {
         method: 'POST',
         headers: tcHeaders({
           'Content-Type': 'application/json'
         }),
-        body: JSON.stringify(body)
+        body: JSON.stringify({
+          p_from: per.from,
+          p_reason: reason.trim()
+        })
       });
       if (!r.ok) throw new Error();
-      setSt(await load());
+      await onChanged();
     } catch (e) {
       setErr('できませんでした。画面を読み込み直して、もう一度押してください。');
     }
     setBusy(false);
   };
-  var now = rows.map(r => TC.taxRow(r, '')),
-    close = () => {
-      if (window.confirm(per.from.slice(5).replace('-', '/') + '〜' + per.to.slice(5).replace('-', '/') + ' に鍵をかけます。\n' + (fixN ? '直すところが' + fixN + '件残っています。\n' : '') + 'このあと打刻やシフトを直すには、理由を書く必要があります。\n税理士事務所に出したあとに押してください。')) call('close_period', {
-        p_from: per.from,
-        p_to: per.to,
-        p_sheet: now
-      });
+  var MARKS_OUT = ['税理士に出した', '給与と照合した'],
+    marksOf = v => {
+      var m = {};
+      for (var x of [...(log || [])].reverse()) {
+        if ((x.after || {}).ver !== v || x.day !== per.from) continue;
+        if (x.kind === '印を取り消した') MARKS_OUT.forEach(k => delete m[k]);else if (MARKS_OUT.includes(x.kind)) m[x.kind] = x;
+      }
+      return m;
     };
-  var open = async () => {
-    var reason = window.prompt('鍵をはずす理由を書いてください。\n（1か所だけ直すときは、鍵をはずさなくても、理由を書けば直せます）');
-    if (reason && reason.trim()) call('open_period', {
-      p_from: per.from,
-      p_reason: reason.trim()
-    });
+  var mark = async (ver, kind) => {
+    var why = kind === '印を取り消した' ? window.prompt('第' + ver + '版の印を取り消す理由を書いてください。') : '';
+    if (kind === '印を取り消した' && !(why || '').trim()) return;
+    setBusy(true);
+    setErr('');
+    try {
+      var r = await sbFetch(SUPABASE_URL + '/rest/v1/rpc/issue_mark', {
+        method: 'POST',
+        headers: tcHeaders({
+          'Content-Type': 'application/json'
+        }),
+        body: JSON.stringify({
+          p_from: per.from,
+          p_ver: ver,
+          p_kind: kind,
+          p_why: why || ''
+        })
+      });
+      if (!r.ok) throw new Error();
+      await onChanged();
+    } catch (e) {
+      setErr('印を残せませんでした。もう一度押してください。');
+    }
+    setBusy(false);
+  };
+  var close = async () => {
+    if (!window.confirm(per.from.slice(5).replace('-', '/') + '〜' + per.to.slice(5).replace('-', '/') + ' に鍵をかけます。\nこのあと打刻やシフトを直すには、理由を書く必要があります。\n税理士事務所に出したあとに押してください。')) return;
+    setBusy(true);
+    await onClose();
+    setBusy(false);
   };
   var t = x => {
       var d = new Date(x);
       return d.getMonth() + 1 + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
     },
     md = d => +d.slice(5, 7) + '/' + +d.slice(8);
-  var H = TC.HEADER,
-    old = st.lock && st.lock.sheet || [],
-    key = x => x[0] || x[1],
-    ch = !st.lock || !ready ? [] : [...now.filter(x => !old.some(o => key(o) === key(x))).map(x => x[1] + '：いまの表だけにいます'), ...old.flatMap(o => {
-      var x = now.find(y => key(y) === key(o));
-      return x ? o.map((v, i) => i > 2 && String(v ?? '') !== String(x[i] ?? '') ? o[1] + '：' + H[i] + ' ' + (v === '' || v == null ? 'なし' : v) + ' → ' + (x[i] === '' || x[i] == null ? 'なし' : x[i]) : null).filter(Boolean) : [o[1] + '：いまの表にいません'];
-    })];
-  var log = st.log.filter(x => all || x.locked),
-    before = st.log.filter(x => !x.locked).length,
+  var oldRows = x => Array.isArray(x) ? x : x && x.rows || [],
+    ch = lock ? [...tcRowsDiff(oldRows(lock.sheet), calc.tax, tcSheetKeys(lock.sheet), calc.keys), ...TC.anesDiff(Array.isArray(lock.sheet) || !lock.sheet || lock.sheet.anes === undefined ? undefined : lock.sheet.anes, calc.anes)] : [],
+    cannot = ch.filter(x => x.endsWith('比べられません')),
+    diffs = ch.filter(x => !cannot.includes(x));
+  var again = async x => {
+    setErr('');
+    try {
+      var X = await loadXlsx(),
+        s = x.sheet,
+        old = Array.isArray(s),
+        rows = old ? s.map(q => q.map((v, i) => i === 2 && !v ? ORG_CONFIG.taxGroupName : v)) : s.rows;
+      X.writeFile(TC.sheetBook(X, {
+        header: old ? TC.HEADER : s.header,
+        rows,
+        anes: old ? null : s.anes
+      }), old ? TC.fileName(per.from, per.to, ORG_CONFIG.taxFileName) : s.file);
+    } catch (e) {
+      setErr(e.message || 'できませんでした。');
+    }
+  };
+  var list = (log || []).filter(x => all || x.locked),
+    before = (log || []).filter(x => !x.locked).length,
     c = {
       padding: '8px 10px',
       fontSize: 14,
@@ -33920,7 +33399,7 @@ function CloseLock({
   return React.createElement(React.Fragment, null, React.createElement("div", {
     style: {
       ...card,
-      ...(st.lock ? {
+      ...(lock ? {
         background: '#F0FDF4',
         borderColor: '#BBF7D0'
       } : {})
@@ -33930,18 +33409,26 @@ function CloseLock({
       fontSize: 17,
       fontWeight: 700
     }
-  }, "4. 提出したら、鍵をかける"), st.lock ? React.createElement(React.Fragment, null, React.createElement("div", {
+  }, "4. 提出したら、鍵をかける"), lock ? React.createElement(React.Fragment, null, React.createElement("div", {
     style: {
       fontSize: 15,
       margin: '6px 0 10px'
     }
-  }, "🔒 鍵がかかっています（", t(st.lock.closed_at), "\u3000", st.lock.closed_name, "）。直すときは、理由を書くと保存できます。"), ch.length > 0 ? React.createElement("div", {
+  }, "🔒 鍵がかかっています（", t(lock.closed_at), "\u3000", lock.closed_name, "）。直すときは、理由を書くと保存できます。"), cannot.map(x => React.createElement("div", {
+    key: x,
+    "data-cannot": "1",
     style: {
       fontSize: 14,
       color: '#92400E',
       marginBottom: 10
     }
-  }, "締めたあとに、表の数字が", ch.length, "か所変わっています。税理士事務所への連絡が要るか、確かめてください。", React.createElement("button", {
+  }, x)), diffs.length > 0 ? React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#92400E',
+      marginBottom: 10
+    }
+  }, "締めたあとに、表の内容が", diffs.length, "か所変わっています。税理士事務所への連絡が要るか、確かめてください。", React.createElement("button", {
     onClick: () => setDiff(!diff),
     style: {
       ...btn,
@@ -33954,15 +33441,15 @@ function CloseLock({
       margin: '8px 0 0',
       paddingLeft: 20
     }
-  }, ch.map((x, i) => React.createElement("li", {
+  }, diffs.map((x, i) => React.createElement("li", {
     key: i
-  }, x)))) : ready && React.createElement("div", {
+  }, x)))) : React.createElement("div", {
     style: {
       fontSize: 14,
       color: '#166534',
       marginBottom: 10
     }
-  }, "表の数字は、締めたときのままです。"), React.createElement("button", {
+  }, cannot.length ? '勤務データの数字は、締めたときのままです。' : '表の数字は、締めたときのままです。'), React.createElement("button", {
     onClick: open,
     disabled: busy,
     style: {
@@ -33984,15 +33471,144 @@ function CloseLock({
       color: '#64748B',
       margin: '4px 0 12px'
     }
-  }, "税理士事務所に出したあとで押してください。この期間の打刻とシフトは、理由を書かないと直せなくなります。"), React.createElement("button", {
+  }, "税理士事務所に出したあとで押してください。この期間の打刻とシフトは、理由を書かないと直せなくなります。", calc.left.length > 0 ? '確かめるところが残っている間は、押せません。' : !any || calc.issued ? '' : calc.lastOut ? '' : '先に、提出用のExcelを作ってください。'), any && !calc.left.length && calc.lastOut && !calc.issued && React.createElement("div", {
+    "data-stale": "1",
+    style: {
+      fontSize: 14,
+      color: '#92400E',
+      marginBottom: 10
+    }
+  }, "最後に作った提出用（第", calc.lastOut.ver, "版）のあとに、表の内容が変わっています。提出用を作り直して、税理士事務所に送り直してください。"), React.createElement("button", {
     onClick: close,
-    disabled: busy || !ready,
+    disabled: busy || outer || !any || calc.left.length > 0 || !calc.issued,
     style: {
       ...btn,
       fontSize: 16,
-      padding: '12px 24px'
+      padding: '12px 24px',
+      opacity: !any || calc.left.length || !calc.issued ? 0.45 : 1
     }
-  }, busy ? 'かけています…' : '🔒 この期間に鍵をかける')), err && React.createElement("div", {
+  }, busy ? 'かけています…' : '🔒 この期間に鍵をかける')), lock && calc.lastOut && !calc.issued && React.createElement("div", {
+    "data-stale": "1",
+    style: {
+      fontSize: 14,
+      color: '#92400E',
+      marginTop: 10
+    }
+  }, "最後に作った提出用（第", calc.lastOut.ver, "版）と、いまの表がちがいます。訂正を税理士事務所に伝えるときは、上の「訂正後の表を作る」を押してください。訂正版の控えも残ります。"), (st.issued || []).length > 0 && React.createElement("div", {
+    style: {
+      marginTop: 14,
+      borderTop: '1px solid #D1FAE5',
+      paddingTop: 12
+    }
+  }, React.createElement("div", {
+    style: {
+      fontSize: 15,
+      fontWeight: 700
+    }
+  }, "これまでに作った提出用のExcel"), React.createElement("div", {
+    style: {
+      fontSize: 13,
+      color: '#64748B',
+      marginTop: 2
+    }
+  }, "作った時点の内容を、そのまま残しています。印は、押した人と時刻が「直した記録」に残ります。"), st.issued.map((x, i) => {
+    var p = st.issued[i - 1],
+      df = p ? [...tcRowsDiff(p.sheet.rows, x.sheet.rows, tcSheetKeys(p.sheet), tcSheetKeys(x.sheet)), ...TC.anesDiff(p.sheet.anes, x.sheet.anes)] : [],
+      m = marksOf(x.ver);
+    return React.createElement("div", {
+      key: x.n,
+      "data-issued": x.ver,
+      style: {
+        marginTop: 10,
+        fontSize: 14
+      }
+    }, React.createElement("div", {
+      style: {
+        display: 'flex',
+        gap: 8,
+        alignItems: 'center',
+        flexWrap: 'wrap'
+      }
+    }, React.createElement("button", {
+      onClick: () => again(x),
+      style: btn
+    }, "第", x.ver, "版を出し直す"), React.createElement("b", null, x.kind), React.createElement("span", {
+      style: {
+        color: '#475569'
+      }
+    }, t(x.at), "\u3000", x.who_name, calc.issued && calc.issued.ver === x.ver ? '　いまの表と同じ' : ''), MARKS_OUT.map(k => m[k] ? React.createElement("span", {
+      key: k,
+      style: {
+        color: '#166534'
+      }
+    }, "✓ ", k, "（", t(m[k].at), "\u3000", m[k].who_name, "）") : React.createElement("button", {
+      key: k,
+      disabled: busy,
+      onClick: () => mark(x.ver, k),
+      style: {
+        ...btn,
+        fontSize: 13,
+        padding: '5px 10px',
+        color: '#475569',
+        borderColor: '#CBD5E1'
+      }
+    }, k)), MARKS_OUT.some(k => m[k]) && React.createElement("button", {
+      disabled: busy,
+      onClick: () => mark(x.ver, '印を取り消した'),
+      style: {
+        border: 'none',
+        background: 'none',
+        color: '#64748B',
+        fontSize: 13,
+        textDecoration: 'underline',
+        cursor: 'pointer'
+      }
+    }, "印を取り消す")), p && React.createElement("details", {
+      style: {
+        color: '#475569',
+        marginTop: 4
+      }
+    }, React.createElement("summary", {
+      style: {
+        cursor: 'pointer'
+      }
+    }, "第", p.ver, "版から変わった所（", df.length, "か所）"), React.createElement("ul", {
+      style: {
+        margin: '4px 0 0',
+        paddingLeft: 20
+      }
+    }, df.map((q, k) => React.createElement("li", {
+      key: k
+    }, q)))));
+  })), (st.sheets || []).length > 0 && React.createElement("div", {
+    style: {
+      marginTop: 14,
+      borderTop: '1px solid #D1FAE5',
+      paddingTop: 12
+    }
+  }, React.createElement("div", {
+    style: {
+      fontSize: 15,
+      fontWeight: 700
+    }
+  }, "締めたときの表を、そのまま出し直す"), st.sheets.map((x, i) => React.createElement("div", {
+    key: x.n,
+    style: {
+      display: 'flex',
+      gap: 10,
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      marginTop: 8,
+      fontSize: 14
+    }
+  }, React.createElement("button", {
+    onClick: () => again(x),
+    style: btn
+  }, t(x.at), "に締めた表"), React.createElement("span", {
+    style: {
+      color: '#475569'
+    }
+  }, x.who_name, st.sheets.length > 1 ? '　' + (i ? i + 1 + '回目' : '最初') : '', Array.isArray(x.sheet) ? '　（前の版で締めたので、麻酔科の支払予定は残っていません）' : '')))), err && React.createElement("div", {
     role: "alert",
     style: {
       color: '#991B1B',
@@ -34027,7 +33643,7 @@ function CloseLock({
     type: "checkbox",
     checked: all,
     onChange: e => setAll(e.target.checked)
-  }), "鍵をかける前に直したものも見る（", before, "件）"), log.length ? React.createElement("table", {
+  }), "鍵をかける前に直したものも見る（", before, "件）"), list.length ? React.createElement("table", {
     style: {
       borderCollapse: 'collapse',
       width: '100%',
@@ -34042,8 +33658,10 @@ function CloseLock({
       borderBottom: '2px solid #CBD5E1',
       whiteSpace: 'nowrap'
     }
-  }, h)))), React.createElement("tbody", null, log.map(x => {
-    var ev = x.kind.startsWith('鍵');
+  }, h)))), React.createElement("tbody", null, list.map(x => {
+    var out = (x.after || {}).ver,
+      ev = x.kind.startsWith('鍵') || !!out,
+      whole = ev || x.kind === '提出前の確認' || x.kind === '集計の除外';
     return React.createElement("tr", {
       key: x.n
     }, React.createElement("td", {
@@ -34061,14 +33679,14 @@ function CloseLock({
         ...c,
         whiteSpace: 'nowrap'
       }
-    }, ev ? '期間全体' : md(x.day) + (x.locked ? ' 🔒' : '')), React.createElement("td", {
+    }, whole ? x.kind === '集計の除外' ? '' : '期間全体' : md(x.day) + (x.locked ? ' 🔒' : '')), React.createElement("td", {
       style: {
         ...c,
         whiteSpace: 'nowrap'
       }
     }, ev ? '' : x.person_name || x.person), React.createElement("td", {
       style: c
-    }, ev ? x.kind : React.createElement(React.Fragment, null, React.createElement("b", null, x.kind), logChange(x).map((y, i) => React.createElement("div", {
+    }, ev ? x.kind + (out ? '（第' + out + '版）' : '') : React.createElement(React.Fragment, null, React.createElement("b", null, x.kind), logChange(x).map((y, i) => React.createElement("div", {
       key: i
     }, y)))), React.createElement("td", {
       style: c
@@ -34081,7 +33699,1162 @@ function CloseLock({
     }
   }, all ? 'まだありません。' : '締めたあとに直したものは、ありません。')));
 }
-function MonthClose() {
+var SKIP_WORD = {
+  punch: '打刻不要',
+  sheet: '提出表に載せない'
+};
+function SkipEdit({
+  person,
+  list,
+  legacy,
+  per,
+  why: first,
+  onSave,
+  onClose
+}) {
+  var [v, setV] = useState({
+      mode: 'punch',
+      from: per.from,
+      to: '',
+      why: first || ''
+    }),
+    [at, setAt] = useState(null),
+    [err, setErr] = useState(''),
+    [busy, setBusy] = useState(false);
+  var mine = list.map((q, i) => [q, i]).filter(([q]) => (person.keys || [person.key]).includes(q.key)),
+    inp = {
+      fontSize: 16,
+      padding: '8px 10px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      fontFamily: 'inherit'
+    },
+    lab = {
+      display: 'grid',
+      gap: 4,
+      fontSize: 13,
+      color: '#475569'
+    },
+    day = d => d.slice(0, 4) + '/' + +d.slice(5, 7) + '/' + +d.slice(8);
+  var send = async (next, why) => {
+    setBusy(true);
+    setErr('');
+    try {
+      await onSave(next, why);
+    } catch (e) {
+      setErr(e.message || '保存できませんでした。');
+      setBusy(false);
+    }
+  };
+  var save = () => {
+    var why = v.why.trim();
+    if (!v.from) return setErr('始まりの日を入れてください。');
+    if (v.to && v.to < v.from) return setErr('終わりの日は、始まりの日よりあとにしてください。');
+    if (!why) return setErr('理由を書いてください。例　理事職なので、打刻する必要がない');
+    if (mine.some(([q, i]) => i !== at && q.from <= (v.to || '9999-12-31') && (q.to || '9999-12-31') >= v.from)) return setErr('この人には、同じ日にかかる設定がもうあります。前の設定を直してください。');
+    var x = {
+      key: person.key,
+      name: person.name,
+      mode: v.mode,
+      from: v.from,
+      to: v.to,
+      why,
+      at: new Date().toISOString()
+    };
+    send(at == null ? [...list, x] : list.map((q, i) => i === at ? x : q), why);
+  };
+  var drop = i => {
+    var why = v.why.trim();
+    if (!why) return setErr('取り消す理由を、下の「理由」に書いてから押してください。');
+    send(list.filter((q, k) => k !== i), why);
+  };
+  return React.createElement("div", {
+    onClick: onClose,
+    style: {
+      position: 'fixed',
+      inset: 0,
+      background: 'rgba(15,23,42,.45)',
+      zIndex: 1000,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 16
+    }
+  }, React.createElement("div", {
+    role: "dialog",
+    "aria-label": "集計から外す",
+    onClick: e => e.stopPropagation(),
+    style: {
+      background: '#fff',
+      borderRadius: 14,
+      padding: 22,
+      width: '100%',
+      maxWidth: 500,
+      maxHeight: '92vh',
+      overflowY: 'auto',
+      boxSizing: 'border-box',
+      display: 'grid',
+      gap: 14
+    }
+  }, React.createElement("div", {
+    style: {
+      fontSize: 18,
+      fontWeight: 700
+    }
+  }, person.name, "を、集計から外す"), legacy && React.createElement("div", {
+    style: {
+      background: '#FFFBEB',
+      color: '#92400E',
+      borderRadius: 8,
+      padding: '8px 12px',
+      fontSize: 14
+    }
+  }, "前の版で、期間を決めずに外してあります", legacy.why ? '（理由：' + legacy.why + '）' : '', "。期間を入れて保存すると、その期間だけ外れるようになります。外すのをやめるときは、理由を書いて", React.createElement("button", {
+    disabled: busy,
+    onClick: () => v.why.trim() ? send(list, v.why.trim()) : setErr('やめる理由を、下の「理由」に書いてから押してください。'),
+    style: {
+      border: 'none',
+      background: 'none',
+      color: '#185FA5',
+      fontSize: 14,
+      textDecoration: 'underline',
+      cursor: 'pointer',
+      padding: '0 4px'
+    }
+  }, "集計に戻す"), "を押してください。"), mine.map(([q, i]) => React.createElement("div", {
+    key: i,
+    style: {
+      border: '1px solid ' + (at === i ? '#185FA5' : '#E2E8F0'),
+      borderRadius: 8,
+      padding: '8px 12px',
+      fontSize: 14
+    }
+  }, React.createElement("b", null, SKIP_WORD[q.mode]), "\u3000", day(q.from), "〜", q.to ? day(q.to) : '（終わりなし）', React.createElement("div", {
+    style: {
+      color: '#475569'
+    }
+  }, "理由：", q.why), React.createElement("button", {
+    disabled: busy,
+    onClick: () => {
+      setAt(i);
+      setV({
+        mode: q.mode,
+        from: q.from,
+        to: q.to || '',
+        why: ''
+      });
+      setErr('');
+    },
+    style: {
+      border: 'none',
+      background: 'none',
+      color: '#185FA5',
+      fontSize: 14,
+      textDecoration: 'underline',
+      cursor: 'pointer',
+      padding: '4px 12px 0 0'
+    }
+  }, "期間を変える"), React.createElement("button", {
+    disabled: busy,
+    onClick: () => drop(i),
+    style: {
+      border: 'none',
+      background: 'none',
+      color: '#B42318',
+      fontSize: 14,
+      textDecoration: 'underline',
+      cursor: 'pointer',
+      padding: '4px 0 0'
+    }
+  }, "取り消して、集計に戻す"))), React.createElement("div", {
+    style: {
+      display: 'grid',
+      gap: 8
+    }
+  }, [['punch', '打刻不要', '打刻がなくても欠勤にしません。表には載ります。iPadの打刻画面には出ません。'], ['sheet', '提出表に載せない', 'この期間の勤務を数えません。1か月まるごと外すと、Excelに出ません。']].map(([k, l, x]) => React.createElement("label", {
+    key: k,
+    style: {
+      display: 'flex',
+      gap: 8,
+      fontSize: 15,
+      cursor: 'pointer'
+    }
+  }, React.createElement("input", {
+    type: "radio",
+    name: "skipmode",
+    checked: v.mode === k,
+    onChange: () => setV({
+      ...v,
+      mode: k
+    }),
+    style: {
+      width: 18,
+      height: 18,
+      flex: 'none'
+    }
+  }), React.createElement("span", null, React.createElement("b", null, l), React.createElement("br", null), React.createElement("span", {
+    style: {
+      fontSize: 13,
+      color: '#475569'
+    }
+  }, x))))), React.createElement("div", {
+    style: {
+      display: 'grid',
+      gridTemplateColumns: '1fr 1fr',
+      gap: 12
+    }
+  }, React.createElement("label", {
+    style: lab
+  }, "いつから", React.createElement("input", {
+    type: "date",
+    value: v.from,
+    onChange: e => setV({
+      ...v,
+      from: e.target.value
+    }),
+    style: inp
+  })), React.createElement("label", {
+    style: lab
+  }, "いつまで（空なら、ずっと）", React.createElement("input", {
+    type: "date",
+    value: v.to,
+    onChange: e => setV({
+      ...v,
+      to: e.target.value
+    }),
+    style: inp
+  }))), React.createElement("label", {
+    style: lab
+  }, "理由（必ず書く）", React.createElement("textarea", {
+    value: v.why,
+    onChange: e => setV({
+      ...v,
+      why: e.target.value
+    }),
+    maxLength: 300,
+    rows: 2,
+    placeholder: "例\u3000理事職なので、打刻する必要がない",
+    style: {
+      ...inp,
+      resize: 'vertical'
+    }
+  })), err && React.createElement("div", {
+    role: "alert",
+    style: {
+      color: '#991B1B',
+      fontSize: 14
+    }
+  }, err), React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 10,
+      justifyContent: 'flex-end'
+    }
+  }, React.createElement("button", {
+    onClick: onClose,
+    style: {
+      padding: '10px 18px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8,
+      background: '#fff',
+      fontSize: 15,
+      cursor: 'pointer'
+    }
+  }, "やめる"), React.createElement("button", {
+    onClick: save,
+    disabled: busy,
+    style: {
+      padding: '10px 22px',
+      border: 'none',
+      borderRadius: 8,
+      background: '#185FA5',
+      color: '#fff',
+      fontSize: 15,
+      fontWeight: 700,
+      cursor: 'pointer'
+    }
+  }, busy ? '保存中…' : at == null ? 'この内容で外す' : '期間を変えて保存'))));
+}
+function Timetable({
+  onSaved
+}) {
+  var today = TC.ymd(new Date()),
+    D = '日月火水木金土',
+    ym = d => +d.slice(0, 4) + '年' + +d.slice(5, 7) + '月';
+  var [src, setSrc] = useState(null),
+    [from, setFrom] = useState(''),
+    [t, setT] = useState(null),
+    [sel, setSel] = useState(null),
+    [off, setOff] = useState({}),
+    [step, setStep] = useState('edit'),
+    [note, setNote] = useState(''),
+    [err, setErr] = useState(''),
+    [busy, setBusy] = useState(false);
+  var start = (all, d) => {
+    setFrom(d);
+    setT(TT.read(all, d));
+    setSel(null);
+    setOff({});
+    setStep('edit');
+    setErr('');
+  };
+  var load = async keep => {
+    var [{
+      all
+    }, r] = await Promise.all([SB.readShift(), sbFetch(SUPABASE_URL + '/rest/v1/closed_periods?select=d_to&opened_at=is.null&order=d_to.desc&limit=1', {
+      cache: 'no-store',
+      headers: tcHeaders()
+    })]);
+    if (!r.ok) throw new Error('鍵のかかった期間を読み込めませんでした（' + r.status + '）');
+    var shut = ((await r.json())[0] || {}).d_to || '',
+      [y, m] = today.split('-').map(Number),
+      months = [];
+    for (var i = 0; i <= 18; i++) {
+      var d = TC.ymd(new Date(y, m - 1 + i, 1));
+      if (d > shut) months.push(d);
+    }
+    TT.dates(all).forEach(d => {
+      if (d > today && d > shut && !months.includes(d)) months.push(d);
+    });
+    months.sort();
+    setSrc({
+      all,
+      shut,
+      months,
+      stamp: TT.stamp(all)
+    });
+    start(all, keep && months.includes(keep) ? keep : months.find(d => d > today) || months[0]);
+  };
+  useEffect(() => {
+    load().catch(e => setErr(e.message));
+  }, []);
+  var box = {
+      background: '#fff',
+      border: '1px solid #D5DEE9',
+      borderRadius: 12,
+      padding: '16px 20px'
+    },
+    inp = {
+      height: 44,
+      boxSizing: 'border-box',
+      padding: '0 10px',
+      border: '1px solid #94A3B8',
+      borderRadius: 8,
+      fontSize: 16,
+      background: '#fff',
+      color: '#1E293B',
+      fontFamily: 'inherit'
+    },
+    lab = {
+      display: 'flex',
+      flexDirection: 'column',
+      gap: 4,
+      fontWeight: 700,
+      fontSize: 15
+    };
+  var btn = (on, c = '#185FA5') => ({
+    minHeight: 44,
+    padding: '0 14px',
+    border: '1px solid ' + c,
+    borderRadius: 8,
+    background: on ? c : '#fff',
+    color: on ? '#fff' : c,
+    fontSize: 15,
+    fontWeight: 700,
+    cursor: 'pointer',
+    fontFamily: 'inherit'
+  });
+  if (!src || !t) return React.createElement("div", {
+    style: {
+      padding: 16,
+      fontSize: 15,
+      color: err ? '#991B1B' : '#64748B'
+    }
+  }, err || '読み込んでいます…');
+  var was = TT.read(src.all, from),
+    diff = TT.diff(was, t),
+    probs = TT.problems(t),
+    hours = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  var f = sel && (t.days[sel.w] || [])[sel.i],
+    surg = f && TT.surgOf(f);
+  var setDay = (w, list) => setT({
+    ...t,
+    days: {
+      ...t.days,
+      [w]: list
+    }
+  });
+  var ch = p => setDay(sel.w, t.days[sel.w].map((x, i) => i === sel.i ? {
+    ...x,
+    ...p
+  } : x));
+  var rename = name => setDay(sel.w, t.days[sel.w].map((x, i) => i === sel.i ? TT.rename(x, name) : x));
+  var own_ = p => ch({
+    ...p,
+    auto: false
+  });
+  var toggle = w => {
+    var on = t.days[w].length > 0;
+    setSel(null);
+    if (on) {
+      setOff({
+        ...off,
+        [w]: t.days[w]
+      });
+      setDay(w, []);
+    } else if ((off[w] || []).length) setDay(w, off[w]);else add(w);
+  };
+  var add = w => {
+    var list = t.days[w],
+      names = list.map(x => x.name);
+    var n = '新しい枠',
+      i = 2;
+    while (names.includes(n)) n = '新しい枠' + i++;
+    setDay(w, [...list, {
+      name: n,
+      s: 570,
+      e: 750,
+      rooms: 1,
+      nurse: 1,
+      clerk: 1,
+      lead: 15,
+      cal: false,
+      auto: true,
+      ids: {},
+      old: {}
+    }]);
+    setSel({
+      w,
+      i: list.length
+    });
+  };
+  var copyAll = () => {
+    var days = {
+        ...t.days
+      },
+      body = {
+        name: f.name,
+        s: f.s,
+        e: f.e,
+        rooms: f.rooms,
+        nurse: f.nurse,
+        clerk: f.clerk,
+        lead: f.lead,
+        cal: f.cal
+      };
+    TT.DAYS.forEach(w => {
+      if (w === sel.w || !days[w].length) return;
+      var same = days[w].findIndex(x => x.name.trim() === f.name.trim() || f.was && x.was && x.name === f.was.name);
+      days[w] = same < 0 ? [...days[w], {
+        ...body,
+        surg: TT.surgOf(f),
+        ids: {},
+        old: {}
+      }] : days[w].map((x, i) => i === same ? {
+        ...x,
+        ...body
+      } : x);
+    });
+    setT({
+      ...t,
+      days
+    });
+    setNote('診療するほかの曜日にも、「' + f.name + '」を同じ内容で入れました。');
+  };
+  var pick = d => {
+    if (diff.length && !window.confirm('直した内容を消して、' + ym(d) + 'からの診療表を読み込みます。\nよろしいですか？')) return;
+    setNote('');
+    start(src.all, d);
+  };
+  var later = TT.nextDate(src.all, from),
+    made = TT.dates(src.all),
+    own = made.includes(from),
+    n = (label, k, max) => React.createElement("div", {
+      key: k,
+      style: {
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center'
+      }
+    }, React.createElement("span", {
+      style: {
+        fontWeight: 700
+      }
+    }, label), React.createElement("span", {
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: 6
+      }
+    }, React.createElement("button", {
+      "aria-label": label + 'を減らす',
+      onClick: () => ch({
+        [k]: Math.max(0, f[k] - 1)
+      }),
+      style: {
+        ...btn(false, '#64748B'),
+        width: 44,
+        padding: 0,
+        fontSize: 20
+      }
+    }, "−"), React.createElement("span", {
+      style: {
+        width: 34,
+        textAlign: 'center',
+        fontSize: 18,
+        fontWeight: 700
+      }
+    }, f[k]), React.createElement("button", {
+      "aria-label": label + 'を増やす',
+      onClick: () => ch({
+        [k]: Math.min(max, f[k] + 1)
+      }),
+      style: {
+        ...btn(false, '#64748B'),
+        width: 44,
+        padding: 0,
+        fontSize: 20
+      }
+    }, "＋")));
+  var run = async (change, msg) => {
+    setBusy(true);
+    setErr('');
+    var seen = TT.impact(src.all, change(src.all), from);
+    try {
+      var all = await SB.saveTimetable(src.stamp, now => {
+        var nx = change(now);
+        if (TT.impact(now, nx, from) !== seen) {
+          setSrc({
+            ...src,
+            all: now
+          });
+          throw new Error('確かめている間に、シフトに入っている人が変わりました。まだ保存していません。新しい一覧を見て、もう一度押してください。');
+        }
+        return nx;
+      });
+      onSaved(all);
+      await load(from);
+      setNote(msg);
+    } catch (e) {
+      setErr(e.message || '保存できませんでした。');
+    }
+    setBusy(false);
+  };
+  var next = step === 'check' ? TT.write(src.all, from, t) : step === 'cancel' ? TT.remove(src.all, from) : null,
+    lost = next ? TT.dropped(src.all, next, from) : [],
+    back = next ? TT.dropped(next, src.all, from) : [],
+    who = {
+      doctor: '医師',
+      nurse: '看護師',
+      clerk: '事務員'
+    },
+    fresh = TT.DAYS.some(w => t.days[w].some(x => !x.was));
+  var names = l => React.createElement("ul", {
+    style: {
+      margin: 0,
+      paddingLeft: 20,
+      maxHeight: 220,
+      overflowY: 'auto'
+    }
+  }, l.map((x, i) => React.createElement("li", {
+    key: i
+  }, +x.d.slice(5, 7), "/", +x.d.slice(8), "（", D[new Date(x.d + 'T00:00').getDay()], "）", x.slot, "\u3000", who[x.unit], " ", x.name)));
+  var moved = React.createElement(React.Fragment, null, lost.length > 0 && React.createElement("div", {
+    role: "alert",
+    "data-lost": lost.length,
+    style: {
+      ...box,
+      background: '#FFFBEB',
+      borderColor: '#FCD34D'
+    }
+  }, React.createElement("b", null, "なくなる枠に、もうシフトが入っています（", lost.length, "件、", new Set(lost.map(x => x.unit + x.id)).size, "人）"), React.createElement("div", {
+    style: {
+      margin: '4px 0 8px'
+    }
+  }, "保存すると、次の人はその枠の予定から外れます。シフト表で入れ直してください。"), names(lost)), back.length > 0 && React.createElement("div", {
+    role: "alert",
+    "data-back": back.length,
+    style: {
+      ...box,
+      background: '#FFFBEB',
+      borderColor: '#FCD34D'
+    }
+  }, React.createElement("b", null, "前に入れた予定が、もう一度出てきます（", back.length, "件）"), React.createElement("div", {
+    style: {
+      margin: '4px 0 8px'
+    }
+  }, "枠が元に戻るので、前にその枠に入っていた次の人も戻ります。いまの予定と合うか、シフト表で確かめてください。"), names(back)));
+  if (step === 'cancel') return React.createElement("div", {
+    style: {
+      padding: 16,
+      maxWidth: 900,
+      display: 'grid',
+      gap: 16,
+      fontSize: 15,
+      color: '#1E293B'
+    }
+  }, React.createElement("h2", {
+    style: {
+      fontSize: 22
+    }
+  }, ym(from), "からの診療表をやめる"), React.createElement("div", {
+    style: {
+      ...box,
+      background: '#EFF6FF',
+      borderColor: '#BFDBFE',
+      fontSize: 16
+    }
+  }, React.createElement("b", null, ym(from), "1日"), "から", later ? '、' + ym(later) + 'の前の日まで' : '', "、その前の診療表を続けて使います。"), moved, !lost.length && !back.length && React.createElement("div", {
+    style: box
+  }, "この変更で、予定から外れる人はいません。"), err && React.createElement("div", {
+    role: "alert",
+    style: {
+      color: '#991B1B',
+      fontWeight: 700
+    }
+  }, err), React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 12,
+      justifyContent: 'flex-end',
+      flexWrap: 'wrap'
+    }
+  }, React.createElement("button", {
+    disabled: busy,
+    onClick: () => {
+      setStep('edit');
+      setErr('');
+    },
+    style: btn(false, '#475569')
+  }, "戻る"), React.createElement("button", {
+    disabled: busy,
+    onClick: () => run(all => TT.remove(all, from), ym(from) + 'から始まる診療表をやめました。' + (lost.length ? '外れた' + lost.length + '件は、シフト表で入れ直してください。' : '')),
+    style: {
+      ...btn(true, '#B42318'),
+      padding: '0 28px',
+      fontSize: 16
+    }
+  }, busy ? '保存中…' : 'この診療表をやめる')));
+  if (step === 'check') return React.createElement("div", {
+    style: {
+      padding: 16,
+      maxWidth: 900,
+      display: 'grid',
+      gap: 16,
+      fontSize: 15,
+      color: '#1E293B'
+    }
+  }, React.createElement("h2", {
+    style: {
+      fontSize: 22
+    }
+  }, "変わる所を確かめる"), React.createElement("div", {
+    style: {
+      ...box,
+      background: '#EFF6FF',
+      borderColor: '#BFDBFE',
+      fontSize: 16
+    }
+  }, React.createElement("b", null, ym(from), "1日"), "から", later ? '、' + ym(later) + 'の前の日まで' : '', "、次のように変わります。", later && React.createElement("div", {
+    style: {
+      fontSize: 14,
+      marginTop: 4
+    }
+  }, ym(later), "からは、先に作ってある別の診療表を使います。そちらも変えるときは、使い始める月で", ym(later), "を選んでください。")), React.createElement("div", {
+    style: {
+      ...box,
+      overflowX: 'auto'
+    }
+  }, React.createElement("table", {
+    style: {
+      borderCollapse: 'collapse',
+      width: '100%'
+    }
+  }, React.createElement("thead", null, React.createElement("tr", null, ['どこ', 'いま', '変えたあと'].map(h => React.createElement("th", {
+    key: h,
+    style: {
+      textAlign: 'left',
+      padding: 8,
+      borderBottom: '2px solid #CBD5E1',
+      fontSize: 14,
+      color: '#475569'
+    }
+  }, h)))), React.createElement("tbody", null, diff.map((d, i) => React.createElement("tr", {
+    key: i
+  }, [d.name, d.was, d.now].map((x, k) => React.createElement("td", {
+    key: k,
+    style: {
+      padding: 8,
+      borderBottom: '1px solid #E2E8F0',
+      verticalAlign: 'top',
+      fontWeight: k === 1 ? 400 : 700
+    }
+  }, x))))))), moved, from <= today && React.createElement("div", {
+    role: "alert",
+    style: {
+      ...box,
+      background: '#FFFBEB',
+      borderColor: '#FCD34D'
+    }
+  }, "今月の1日から変わるので、今月すでに働いた日の遅刻や勤務時間の計算も変わります。変えたくないときは、来月からにしてください。"), React.createElement("div", {
+    style: box
+  }, React.createElement("b", null, "変わらないもの"), React.createElement("ul", {
+    style: {
+      margin: '6px 0 0',
+      paddingLeft: 20
+    }
+  }, React.createElement("li", null, ym(from), "より前の診療表とシフト、打刻の計算"), React.createElement("li", null, "鍵をかけた期間"), React.createElement("li", null, "一人ずつ決めた出勤と退勤の時刻"))), err && React.createElement("div", {
+    role: "alert",
+    style: {
+      color: '#991B1B',
+      fontWeight: 700
+    }
+  }, err), React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 12,
+      justifyContent: 'flex-end',
+      flexWrap: 'wrap'
+    }
+  }, React.createElement("button", {
+    disabled: busy,
+    onClick: () => {
+      setStep('edit');
+      setErr('');
+    },
+    style: btn(false, '#475569')
+  }, "戻って直す"), React.createElement("button", {
+    disabled: busy,
+    onClick: () => run(all => TT.write(all, from, t), ym(from) + 'から使う診療表を保存しました。' + (fresh ? '新しい枠には、「シフト表」の基本シフトで人を入れてください。' : '')),
+    style: {
+      ...btn(true),
+      padding: '0 28px',
+      fontSize: 16
+    }
+  }, busy ? '保存中…' : 'この内容で保存')));
+  return React.createElement("div", {
+    style: {
+      padding: 16,
+      display: 'grid',
+      gap: 16,
+      fontSize: 15,
+      color: '#1E293B'
+    }
+  }, React.createElement("div", null, React.createElement("h2", {
+    style: {
+      fontSize: 22,
+      marginBottom: 4
+    }
+  }, "診療表の設計"), React.createElement("div", {
+    style: {
+      color: '#475569'
+    }
+  }, "曜日ごとに、診療枠の名前・時刻・必要な人数を決めます。枠を押すと直せます。医師・看護師・事務員に共通です。")), note && React.createElement("div", {
+    role: "status",
+    style: {
+      ...box,
+      background: '#F0FDF4',
+      borderColor: '#BBF7D0'
+    }
+  }, note), React.createElement("div", {
+    style: {
+      ...box,
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: '16px 36px',
+      alignItems: 'flex-start'
+    }
+  }, React.createElement("label", {
+    style: lab
+  }, "この診療表を使い始める月", React.createElement("select", {
+    value: from,
+    onChange: e => pick(e.target.value),
+    style: {
+      ...inp,
+      minWidth: 210
+    }
+  }, src.months.map(d => React.createElement("option", {
+    key: d,
+    value: d
+  }, ym(d), d.endsWith('-01') ? '1日' : +d.slice(8) + '日', "から", made.includes(d) ? '（作成ずみ）' : '')))), React.createElement("label", {
+    style: lab
+  }, "診察室の数", React.createElement("input", {
+    type: "number",
+    min: "1",
+    max: "9",
+    value: t.rooms,
+    onChange: e => setT({
+      ...t,
+      rooms: Math.min(9, Math.max(1, parseInt(e.target.value) || 1))
+    }),
+    style: {
+      ...inp,
+      width: 110
+    }
+  })), React.createElement("div", {
+    style: {
+      ...lab,
+      flex: '1 1 360px'
+    }
+  }, React.createElement("label", {
+    style: {
+      display: 'flex',
+      gap: 8,
+      alignItems: 'center',
+      minHeight: 24,
+      cursor: 'pointer'
+    }
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: t.nightOn,
+    onChange: e => setT({
+      ...t,
+      nightOn: e.target.checked
+    }),
+    style: {
+      width: 22,
+      height: 22
+    }
+  }), "夜診察勤務の時給割増を使う"), t.nightOn && React.createElement("label", {
+    style: {
+      display: 'flex',
+      gap: 8,
+      alignItems: 'center',
+      flexWrap: 'wrap'
+    }
+  }, "夜診察勤務（割増の対象）として数える時刻：", React.createElement("input", {
+    type: "time",
+    value: hours(TT.min(t.nightFrom) || 0),
+    onChange: e => e.target.value && setT({
+      ...t,
+      nightFrom: TT.hm(TT.min(e.target.value))
+    }),
+    style: {
+      ...inp,
+      width: 130
+    }
+  }), "から"), React.createElement("span", {
+    style: {
+      fontWeight: 400,
+      fontSize: 14,
+      color: '#475569'
+    }
+  }, t.nightOn ? 'パートの看護師と事務員が、この時刻よりあとに働いた時間を、税理士用Excelの「夜勤務」の列に出します。例　16時からの場合、13:00〜19:45の勤務は3時間45分です。' : '税理士用Excelの「夜勤務」の列は空になります。列の並びは変わりません。'))), React.createElement("div", {
+    style: {
+      color: '#475569',
+      fontSize: 14
+    }
+  }, "使い始める月より前は、前の診療表のまま残ります。", src.shut && '鍵をかけた期間（' + +src.shut.slice(5, 7) + '/' + +src.shut.slice(8) + 'まで）にかかる月は選べません。', later && ym(later) + 'からは、先に作ってある別の診療表に変わります。'), t.mixed.length > 0 && React.createElement("div", {
+    style: {
+      ...box,
+      background: '#FFFBEB',
+      borderColor: '#FCD34D',
+      fontSize: 14
+    }
+  }, "職種で時刻がちがう枠があります。", t.mixed.map(x => D[x.w] + '曜 ' + x.name + '（' + who[x.unit] + 'は' + x.was + '）').join('、'), "。時刻を直すと、全部の職種が同じ時刻になります。"), React.createElement("div", {
+    style: {
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: 16,
+      alignItems: 'flex-start'
+    }
+  }, React.createElement("div", {
+    style: {
+      flex: '999 1 700px',
+      minWidth: 0,
+      overflowX: 'auto',
+      background: '#fff',
+      border: '1px solid #D5DEE9',
+      borderRadius: 12
+    }
+  }, React.createElement("div", {
+    style: {
+      minWidth: 900,
+      display: 'grid',
+      gridTemplateColumns: 'repeat(7,minmax(0,1fr))'
+    }
+  }, TT.DAYS.map(w => {
+    var list = t.days[w],
+      on = list.length > 0;
+    return React.createElement("div", {
+      key: w,
+      "data-day": w,
+      style: {
+        padding: '12px 8px',
+        borderRight: '1px solid #E5EBF2',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+        background: on ? '#fff' : '#F1F5F9'
+      }
+    }, React.createElement("div", {
+      style: {
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center'
+      }
+    }, React.createElement("b", {
+      style: {
+        fontSize: 18
+      }
+    }, D[w]), React.createElement("button", {
+      "aria-pressed": on,
+      "aria-label": D[w] + '曜日の診療と休診を切りかえる',
+      onClick: () => toggle(w),
+      style: {
+        ...btn(false, on ? '#185FA5' : '#64748B'),
+        padding: '0 10px',
+        fontSize: 14,
+        background: on ? '#E6F0FA' : '#fff'
+      }
+    }, on ? '診療' : '休診')), list.map((x, i) => [x, i]).sort((a, b) => (a[0].s ?? 9999) - (b[0].s ?? 9999)).map(([x, i]) => {
+      var cur = sel && sel.w === w && sel.i === i;
+      return React.createElement("button", {
+        key: i,
+        "data-frame": x.name,
+        onClick: () => {
+          setSel({
+            w,
+            i
+          });
+          setNote('');
+        },
+        style: {
+          textAlign: 'left',
+          padding: 10,
+          borderRadius: 8,
+          border: '2px solid ' + (cur ? '#185FA5' : '#D5DEE9'),
+          background: cur ? '#E6F0FA' : '#fff',
+          color: '#1E293B',
+          fontSize: 14,
+          lineHeight: 1.45,
+          cursor: 'pointer',
+          fontFamily: 'inherit'
+        }
+      }, React.createElement("b", {
+        style: {
+          fontSize: 16,
+          display: 'block'
+        }
+      }, x.name || '（名前なし）'), TT.hm(x.s), "〜", TT.hm(x.e), React.createElement("span", {
+        style: {
+          display: 'block',
+          color: '#475569'
+        }
+      }, "看護", x.nurse, "・事務", x.clerk), !TT.surgOf(x) && React.createElement("span", {
+        style: {
+          display: 'block',
+          color: '#475569'
+        }
+      }, x.rooms ? '診察室' + x.rooms + 'つ' : '診察室なし'));
+    }), on && React.createElement("button", {
+      onClick: () => add(w),
+      style: {
+        minHeight: 44,
+        border: '1px dashed #64748B',
+        borderRadius: 8,
+        background: 'transparent',
+        color: '#185FA5',
+        fontSize: 14,
+        fontWeight: 700,
+        cursor: 'pointer',
+        fontFamily: 'inherit'
+      }
+    }, "＋ 枠を足す"));
+  }))), React.createElement("section", {
+    style: {
+      flex: '1 1 320px',
+      minWidth: 0,
+      boxSizing: 'border-box',
+      background: '#fff',
+      border: '2px solid ' + (f ? '#185FA5' : '#D5DEE9'),
+      borderRadius: 12,
+      padding: 20,
+      display: 'grid',
+      gap: 14
+    }
+  }, !f ? React.createElement("div", null, "左の表の枠を押すと、ここで直せます。") : React.createElement(React.Fragment, null, React.createElement("b", {
+    style: {
+      fontSize: 18
+    }
+  }, D[sel.w], "曜日の枠を直す"), React.createElement("label", {
+    style: lab
+  }, "枠の名前", React.createElement("input", {
+    value: f.name,
+    maxLength: 20,
+    onChange: e => rename(e.target.value),
+    style: inp
+  })), React.createElement("div", {
+    style: {
+      display: 'grid',
+      gridTemplateColumns: '1fr 1fr',
+      gap: 12
+    }
+  }, [['始まり', 's'], ['終わり', 'e']].map(([l, k]) => React.createElement("label", {
+    key: k,
+    style: lab
+  }, l, React.createElement("input", {
+    type: "time",
+    value: f[k] == null ? '' : hours(f[k]),
+    onChange: e => ch({
+      [k]: TT.min(e.target.value)
+    }),
+    style: {
+      ...inp,
+      width: '100%'
+    }
+  })))), React.createElement("div", {
+    style: {
+      display: 'grid',
+      gap: 8,
+      borderTop: '1px solid #E5EBF2',
+      paddingTop: 14
+    }
+  }, n('必要な看護師', 'nurse', 20), n('必要な事務員', 'clerk', 20), !surg && n('使う診察室', 'rooms', t.rooms)), React.createElement("div", {
+    style: {
+      display: 'grid',
+      gap: 10,
+      borderTop: '1px solid #E5EBF2',
+      paddingTop: 14
+    }
+  }, React.createElement("div", {
+    style: {
+      display: 'flex',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      gap: 6
+    }
+  }, React.createElement("b", null, "出勤は始まりの何分前か"), React.createElement("span", {
+    style: {
+      display: 'flex',
+      gap: 6
+    }
+  }, [...new Set([15, 30, f.lead])].sort((a, b) => a - b).map(m => React.createElement("button", {
+    key: m,
+    "aria-pressed": f.lead === m,
+    onClick: () => own_({
+      lead: m
+    }),
+    style: btn(f.lead === m)
+  }, m, "分前")))), React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#475569'
+    }
+  }, "退勤の予定は、終わりの同じ分だけあとになります。"), React.createElement("label", {
+    style: {
+      display: 'flex',
+      gap: 10,
+      alignItems: 'flex-start',
+      cursor: 'pointer'
+    }
+  }, React.createElement("input", {
+    type: "checkbox",
+    checked: f.cal,
+    onChange: e => own_({
+      cal: e.target.checked
+    }),
+    style: {
+      width: 22,
+      height: 22,
+      margin: '1px 0 0',
+      flex: 'none'
+    }
+  }), React.createElement("span", null, React.createElement("b", null, "始まりが日によって変わる"), React.createElement("br", null), React.createElement("span", {
+    style: {
+      fontSize: 14,
+      color: '#475569'
+    }
+  }, "手術カレンダーの時刻に合わせます（昼の12時よりあとに始まる枠）。"))), React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#475569'
+    }
+  }, f.was ? '名前を変えても、出勤の時刻とこの印は変わりません。変えるときは、上で選んでください。' : '名前に「手術」と入れると、30分前と、この印が自動で入ります。')), React.createElement("div", {
+    style: {
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: 8,
+      borderTop: '1px solid #E5EBF2',
+      paddingTop: 14
+    }
+  }, React.createElement("button", {
+    onClick: copyAll,
+    style: {
+      ...btn(false),
+      flex: '1 1 auto'
+    }
+  }, "診療する曜日すべてに入れる"), React.createElement("button", {
+    onClick: () => {
+      setDay(sel.w, t.days[sel.w].filter((x, i) => i !== sel.i));
+      setSel(null);
+    },
+    style: btn(false, '#B42318')
+  }, "この枠を消す"))))), probs.length > 0 && React.createElement("ul", {
+    role: "alert",
+    style: {
+      ...box,
+      margin: 0,
+      paddingLeft: 36,
+      background: '#FEF2F2',
+      borderColor: '#FCA5A5',
+      color: '#991B1B'
+    }
+  }, probs.map((p, i) => React.createElement("li", {
+    key: i
+  }, p))), err && React.createElement("div", {
+    role: "alert",
+    style: {
+      color: '#991B1B',
+      fontWeight: 700
+    }
+  }, err), React.createElement("div", {
+    style: {
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: 12,
+      alignItems: 'center',
+      justifyContent: 'flex-end'
+    }
+  }, own && from > today && made.indexOf(from) > 0 && React.createElement("button", {
+    disabled: busy,
+    onClick: () => {
+      setErr('');
+      setNote('');
+      setStep('cancel');
+      try {
+        window.scrollTo(0, 0);
+      } catch (e) {}
+    },
+    style: {
+      ...btn(false, '#B42318'),
+      marginRight: 'auto'
+    }
+  }, ym(from), "からの診療表をやめる"), React.createElement("span", {
+    style: {
+      color: '#475569'
+    }
+  }, diff.length ? diff.length + 'か所を直しました。まだ保存されていません。' : 'まだ何も直していません。'), React.createElement("button", {
+    disabled: !diff.length || probs.length > 0 || busy,
+    onClick: () => {
+      setStep('check');
+      setNote('');
+      try {
+        window.scrollTo(0, 0);
+      } catch (e) {}
+    },
+    style: {
+      ...btn(true),
+      padding: '0 28px',
+      fontSize: 16,
+      opacity: !diff.length || probs.length ? 0.45 : 1
+    }
+  }, "変わる所を確かめて保存へ")));
+}
+function MonthClose({
+  onGo
+}) {
   var today = TC.ymd(new Date()),
     day = +today.slice(8);
   var [off, setOff] = useState(day > 10 && day <= 20 ? -1 : 0);
@@ -34091,34 +34864,95 @@ function MonthClose() {
     [edit, setEdit] = useState(null),
     [note, setNote] = useState(''),
     [busy, setBusy] = useState(false),
-    [lockOf, setLockOf] = useState(null);
+    [skipFor, setSkipFor] = useState(null),
+    [sameFor, setSameFor] = useState(null),
+    [okFor, setOkFor] = useState(null),
+    [changed, setChanged] = useState(null),
+    [prev, setPrev] = useState(null);
   var nextDay = per.to.slice(0, 8) + '11';
-  var load = async () => {
-    var r = await sbFetch(SUPABASE_URL + '/rest/v1/shift_data?id=eq.' + encodeURIComponent(APP_CLINIC || 'main') + '&select=data', {
+  var get = async q => {
+    var r = await sbFetch(SUPABASE_URL + '/rest/v1/' + q, {
       cache: 'no-store',
       headers: tcHeaders()
     });
-    if (!r.ok) throw new Error('シフトを読み込めませんでした（' + r.status + '）');
-    var sh = await r.json(),
-      rows = await tcRead('?select=id,data&id=gte.day_' + per.from + '&id=lt.day_' + nextDay),
-      set = await tcRead('?select=id,data&id=eq.tc_settings');
-    var recs = {};
-    rows.forEach(x => {
-      var m = /^day_(\d{4}-\d\d-\d\d)_(.+)$/.exec(x.id);
-      if (m) (recs[m[2]] = recs[m[2]] || {})[m[1]] = x.data || {};
+    if (!r.ok) throw new Error('読み込めませんでした（' + r.status + '）。古いデータのまま進まないように止めました。画面を読み込み直してください。');
+    return r.json();
+  };
+  var stampNow = async () => {
+    var r = await sbFetch(SUPABASE_URL + '/rest/v1/rpc/period_stamp', {
+      method: 'POST',
+      cache: 'no-store',
+      headers: tcHeaders({
+        'Content-Type': 'application/json'
+      }),
+      body: JSON.stringify({
+        p_from: per.from,
+        p_to: per.to
+      })
     });
-    return {
-      for: per.from,
-      all: sh[0] && sh[0].data || {},
-      recs,
-      skip: ((set[0] || {}).data || {}).skip || {}
-    };
+    if (!r.ok) throw new Error('データを確かめられませんでした（' + r.status + '）。画面を読み込み直してください。');
+    return r.json();
+  };
+  var load = async () => {
+    var _loop20 = async function () {
+        var stamp = await stampNow();
+        var [sh, rows, set, anes, anesAny, req, certs, lock, sheets, issued, picks] = await Promise.all([get('shift_data?id=eq.' + encodeURIComponent(APP_CLINIC || 'main') + '&select=data'), tcRead('?select=id,data&id=gte.day_' + per.from + '&id=lt.day_' + nextDay), tcRead('?select=id,data&id=in.(tc_settings,staff_book)'), tcRead('?select=id,data&id=eq.anes_pay_' + per.from + '_' + per.to), tcRead('?select=id&id=like.anes_pay_*'), get('requests_data?id=eq.main&select=data'), tcRead('?select=id,name:data->>name,okAt:data->>okAt,archived:data->>archived&id=like.delaycert_*'), get('closed_periods?select=*&opened_at=is.null&d_from=eq.' + per.from), get('closed_sheets?select=*&order=n&d_from=eq.' + per.from), get('issued_sheets?select=*&order=ver&d_from=eq.' + per.from), readPicks()]);
+        if ((await stampNow()) !== stamp) return 0;
+        var recs = {},
+          asks = {},
+          d = req[0] && req[0].data || {};
+        rows.forEach(x => {
+          var m = /^day_(\d{4}-\d\d-\d\d)_(.+)$/.exec(x.id);
+          if (m) (recs[m[2]] = recs[m[2]] || {})[m[1]] = x.data || {};
+        });
+        ['nurse', 'clerk', 'doctor'].forEach(u => {
+          var q = unwrapReq(d[u] || {});
+          asks[u] = {
+            requests: q.requests || {},
+            corrections: q.corrections || []
+          };
+        });
+        return {
+          v: {
+            for: per.from,
+            stamp,
+            all: sh[0] && sh[0].data || {},
+            recs,
+            set: (set.find(x => x.id === 'tc_settings') || {}).data || {},
+            book: (set.find(x => x.id === 'staff_book') || {}).data || {},
+            anes: (anes[0] || {}).data || null,
+            anesUsed: anesAny.length > 0,
+            asks,
+            lock: lock[0] || null,
+            sheets,
+            issued,
+            picks,
+            certs: certs.map(x => {
+              var m = /^delaycert_(.+)_(\d{4}-\d\d-\d\d)$/.exec(x.id);
+              return m && !x.okAt && !x.archived && {
+                code: m[1],
+                date: m[2],
+                name: x.name
+              };
+            }).filter(Boolean)
+          }
+        };
+      },
+      _ret17;
+    for (var a = 0; a < 4; a++) {
+      _ret17 = await _loop20();
+      if (_ret17 === 0) continue;
+      if (_ret17) return _ret17.v;
+    }
+    throw new Error('ほかの端末で保存が続いています。少し待ってから、もう一度押してください。');
   };
   var reload = () => load().then(setSt);
   useEffect(() => {
     var alive = true;
     setOpen(null);
     setNote('');
+    setChanged(null);
+    setPrev(null);
     load().then(x => alive && setSt(x)).catch(e => alive && setSt({
       for: per.from,
       error: e.message || '読み込めませんでした。'
@@ -34128,27 +34962,7 @@ function MonthClose() {
     };
   }, [per.from]);
   var ready = st.for === per.from && !st.error;
-  var calc = useMemo(() => {
-    if (!ready) return null;
-    var base = tcPeopleAndPlans(st.all, per.from, per.to);
-    var rows = base.people.map(p => TC.sumPerson(p, {
-      from: per.from,
-      to: per.to,
-      today,
-      recs: st.recs[p.key],
-      plan: base.plans[p.key],
-      leave: base.leaves[p.key],
-      leaveMin: base.leaveMin[p.key],
-      leaveBase: base.leaveBase[p.key],
-      taken: base.taken[p.key],
-      inactive: base.inactive(p.code),
-      startsOn: base.startsOn
-    }));
-    return {
-      rows: rows.filter(r => !st.skip[r.person.key] && TC.inExcel(r)),
-      skipped: base.people.filter(p => st.skip[p.key])
-    };
-  }, [st, ready]);
+  var calc = useMemo(() => ready ? tcCalc(st, per, today) : null, [st, ready]);
   var md = d => +d.slice(5, 7) + '/' + +d.slice(8),
     wd = d => DAY_JP[new Date(d + 'T00:00').getDay()];
   var run = async f => {
@@ -34161,75 +34975,359 @@ function MonthClose() {
     }
     setBusy(false);
   };
-  var savePunch = async (row, person, v) => {
-    var id = TC.rowId(row.d, person.sheet, person.id),
+  var punchRow = (row, person, v) => {
+    var to = tcDayTarget(calc.src, person, row.d),
       data = {};
-    ['in', 'out', 'in2', 'out2', 'mark', 'leave'].forEach(k => {
+    PP.CORE.forEach(k => {
       if (v[k]) data[k] = v[k];
     });
-    var now = ((await tcRead('?select=id,data&id=eq.' + encodeURIComponent(id)))[0] || {}).data,
-      pick = x => JSON.stringify(['in', 'out', 'in2', 'out2', 'mark', 'leave'].map(k => x && x[k] || ''));
-    if (pick(now) !== pick(row.rec)) {
-      await reload();
-      setEdit(null);
-      setNote('この日の打刻は、開いている間に変わりました。新しい内容を表示したので、もう一度直してください。');
-      return;
-    }
-    var {
-      log,
-      ...old
-    } = now || {};
-    ['inReason', 'outReason', 'memo'].forEach(k => {
-      if (old[k]) data[k] = old[k];
+    var seen = k => (st.recs[k] || {})[row.d] || null,
+      {
+        log,
+        ...old
+      } = seen(to.key) || {},
+      was = {
+        ...(row.rec || {}),
+        ...old
+      };
+    ['inReason', 'outReason', 'memo', 'both', ...(v.decided ? [] : ['leaveOk'])].forEach(k => {
+      if (was[k]) data[k] = was[k];
     });
     var why = v.why.trim();
     if (why) data.memo = why;
-    await tcSave([{
-      id,
-      data: {
-        ...data,
-        ...(why ? {
-          changeReason: why
-        } : {}),
-        log: [...(log || []), {
-          at: new Date().toISOString(),
-          before: old
-        }].slice(-20)
+    var redo = () => {
+        var src = {
+          ...st.recs
+        };
+        src[to.key] = {
+          ...src[to.key],
+          [row.d]: {
+            ...data,
+            ...to.add
+          }
+        };
+        return tcCalc({
+          ...st,
+          recs: src
+        }, per, today);
+      },
+      dayOf = c => {
+        var r = c.all.find(q => q.person.key === person.key);
+        return r && r.list.find(q => q.d === row.d);
+      };
+    if (v.decided && data.leaveAs) {
+      var q = (redo().src.pickNow[person.key] || {})[row.d] || {
+        was: {},
+        slots: '',
+        calc: {},
+        text: ''
+      };
+      data.leaveOk = {
+        as: data.leaveAs,
+        ...q,
+        why,
+        at: new Date().toISOString()
+      };
+    }
+    return {
+      to,
+      data,
+      log,
+      old,
+      why,
+      seen,
+      day: () => dayOf(redo())
+    };
+  };
+  var savePunch = async (row, person, v) => {
+    var {
+      to,
+      data,
+      log,
+      old,
+      why,
+      seen,
+      day
+    } = punchRow(row, person, v);
+    if (v.twice) {
+      var x = day();
+      if (x && (x.both || x.may.length)) data.both = {
+        why,
+        at: new Date().toISOString(),
+        sig: x.sig
+      };
+    }
+    try {
+      await tcSave([{
+        id: to.id,
+        data: {
+          ...data,
+          ...to.add,
+          ...(why ? {
+            changeReason: why
+          } : {}),
+          log: [...(log || []), {
+            at: new Date().toISOString(),
+            before: old
+          }].slice(-20)
+        }
+      }], Object.fromEntries(person.keys.map(k => ['day_' + row.d + '_' + k, seen(k)])));
+    } catch (e) {
+      if (!e.changed) throw e;
+      var now = await load(),
+        c = tcCalc(now, per, today),
+        p = c.people.find(q => q.keys.includes(person.key)),
+        r = c.rows.find(q => q.person === p),
+        _x = r && r.list.find(q => q.d === row.d) || {
+          ...row,
+          rec: undefined,
+          fixes: [],
+          may: []
+        };
+      setSt(now);
+      if (!p) {
+        setEdit(null);
+        throw e;
       }
-    }]);
+      setEdit({
+        person: p,
+        row: _x,
+        newer: true
+      });
+      throw new Error(CHANGED + '上に、いま保存されている内容を出しました。あなたが入れた内容は、下の欄に残っています。確かめて、もう一度「保存」を押してください。');
+    }
     await reload();
     setEdit(null);
   };
-  var setSkip = (key, on, why) => run(async () => {
-    var skip = {
-      ...st.skip
-    };
-    if (on) skip[key] = why ? {
-      why,
-      at: new Date().toISOString()
-    } : true;else delete skip[key];
-    await tcSave([{
-      id: 'tc_settings',
-      data: {
-        skip
-      }
-    }]);
-    setOpen(null);
-    setEdit(null);
-    await reload();
+  var saveSame = (c, yes, why) => run(async () => {
+    var at = new Date().toISOString(),
+      q = c.link || c.rename;
+    await saveSet(now => {
+      var m = {
+        links: [],
+        renames: [],
+        ...now.same
+      };
+      return {
+        ...now,
+        same: c.link ? {
+          ...m,
+          links: [...m.links.filter(l => !(l.a === q.a && l.b === q.b)), {
+            a: q.a,
+            b: q.b,
+            na: q.na,
+            nb: q.nb,
+            same: yes,
+            why,
+            at
+          }]
+        } : {
+          ...m,
+          renames: [...m.renames, {
+            key: q.key,
+            was: q.was,
+            now: q.now,
+            why,
+            at
+          }]
+        }
+      };
+    }, why);
+    setSameFor(null);
   });
-  var makeExcel = () => run(async () => {
+  var saveSet = async (change, why) => {
+    try {
+      await tcSave([{
+        id: 'tc_settings',
+        data: {
+          ...change(st.set),
+          changeReason: why
+        }
+      }], {
+        tc_settings: st.set
+      });
+    } catch (e) {
+      if (!e.changed) throw e;
+      await reload();
+      throw new Error('ほかの端末で設定が変わりました。新しい内容を読み込んだので、もう一度入れてください。');
+    }
+    await reload();
+  };
+  var saveSkips = async (skips, why) => {
+    await saveSet(now => {
+      var old = {
+        ...now.skip
+      };
+      (skipFor.person.keys || [skipFor.person.key]).forEach(k => delete old[k]);
+      return {
+        ...now,
+        skip: old,
+        skips
+      };
+    }, why);
+    setSkipFor(null);
+    setEdit(null);
+    setNote(skipFor.person.name + 'の、集計の扱いを保存しました。');
+  };
+  var saveOk = (c, why) => run(async () => {
+    await saveSet(now => ({
+      ...now,
+      oks: {
+        ...now.oks,
+        [per.from]: {
+          ...(now.oks || {})[per.from],
+          [c.id]: {
+            text: c.text,
+            why,
+            at: new Date().toISOString()
+          }
+        }
+      }
+    }), why);
+    setOkFor(null);
+  });
+  var recheck = async () => {
+    var now = await load(),
+      c = tcCalc(now, per, today),
+      same = c.sign === calc.sign;
+    setSt(now);
+    if (same) {
+      setChanged(null);
+      return {
+        now,
+        c
+      };
+    }
+    var list = [...tcRowsDiff(calc.tax, c.tax, calc.keys, c.keys), ...TC.anesDiff(calc.anes, c.anes), ...c.checks.filter(x => !calc.checks.some(y => y.id === x.id && y.text === x.text)).map(x => '新しく確かめるところ：' + x.text)];
+    setChanged(list.length ? list : ['確かめるところが減りました']);
+    throw new Error('この画面を開いたあとに、データが変わっていました。Excelも鍵も、まだ実行していません。上の「変わったところ」を確かめて、もう一度押してください。');
+  };
+  var compare = () => run(async () => {
+    var q = TC.period(today, off - 1),
+      [sheets, rows] = await Promise.all([get('closed_sheets?select=sheet&order=n.desc&limit=1&d_from=eq.' + q.from), tcRead('?select=id,data&id=gte.day_' + q.from + '&id=lt.day_' + per.from)]),
+      recs = {};
+    rows.forEach(x => {
+      var m = /^day_(\d{4}-\d\d-\d\d)_(.+)$/.exec(x.id);
+      if (m) (recs[m[2]] = recs[m[2]] || {})[m[1]] = x.data || {};
+    });
+    var sent = (sheets[0] || {}).sheet,
+      past = !sent && rows.length ? tcCalc({
+        all: st.all,
+        recs,
+        set: st.set,
+        book: st.book
+      }, q, today) : null,
+      was = sent ? Array.isArray(sent) ? sent : sent.rows : past && past.tax;
+    if (!was) return setPrev({
+      q,
+      none: true
+    });
+    var min = v => {
+        var m = /^(\d+):(\d\d)$/.exec(v || '');
+        return m ? +m[1] * 60 + +m[2] : 0;
+      },
+      out = [],
+      pairs = PP.pairs(was, calc.tax, sent ? tcSheetKeys(sent) : past.keys, calc.keys);
+    pairs.filter(q => q.n).forEach(({
+      kind,
+      o,
+      n: x
+    }) => {
+      if (kind === 'other') {
+        out.push('職員番号 ' + x[0] + ' は、先月は ' + o[1] + '、今月は ' + x[1] + ' です。別の人なら、数字をくらべられません');
+        return;
+      }
+      var a = o ? +o[3] || 0 : 0,
+        b = +x[3] || 0,
+        ha = o ? min(o[7]) : 0,
+        hb = min(x[7]),
+        oa = o ? min(o[12]) : 0,
+        ob = min(x[12]),
+        say = [];
+      if (!a && b) say.push('先月は勤務がありません（今月 ' + b + '日）');else if (a && !b) say.push('今月は勤務がありません（先月 ' + a + '日）');else {
+        if (Math.abs(a - b) >= 4) say.push('日数 ' + a + '日 → ' + b + '日');
+        if (Math.abs(ha - hb) >= 1200 && Math.abs(ha - hb) > ha * .25) say.push('実労働 ' + TC.hm(ha) + ' → ' + TC.hm(hb));
+        if (ob - oa >= 600) say.push('残業 ' + TC.hm(oa) + ' → ' + TC.hm(ob));
+      }
+      if (say.length) out.push(x[1] + '：' + say.join('、'));
+    });
+    pairs.filter(q => q.kind === 'gone' && (+q.o[3] || 0)).forEach(({
+      o
+    }) => out.push(o[1] + '：今月の表にいません（先月 ' + o[3] + '日）'));
+    setPrev({
+      q,
+      out,
+      sent: !!sent
+    });
+  });
+  var makeExcel = final => run(async () => {
+    var {
+      c,
+      now
+    } = await recheck();
+    if (final && (c.left.length || per.to >= today)) throw new Error('まだ確かめるところが残っています。');
     var X = await loadXlsx(),
-      anes = ((await tcRead('?select=id,data&id=eq.anes_pay_' + per.from + '_' + per.to))[0] || {}).data;
-    X.writeFile(TC.workbook(X, calc.rows, ORG_CONFIG.taxGroupName, anes), TC.fileName(per.from, per.to, ORG_CONFIG.taxFileName));
-    setNote('Excelを保存しました（' + calc.rows.length + '人）。このパソコンの「ダウンロード」に入っています。');
+      head = final ? now.lock ? '訂正後_' : '' : '確認用_';
+    var ver = 0;
+    if (final) {
+      var r = await sbFetch(SUPABASE_URL + '/rest/v1/rpc/issue_sheet', {
+        method: 'POST',
+        headers: tcHeaders({
+          'Content-Type': 'application/json'
+        }),
+        body: JSON.stringify({
+          p_from: per.from,
+          p_to: per.to,
+          p_sheet: tcSnapshot(now, per, c)
+        })
+      });
+      if (!r.ok) {
+        var j = await r.json().catch(() => ({}));
+        await reload();
+        throw new Error(j.message === 'not admin' ? '提出用のExcelは、院全体の管理者だけが作れます。確認用なら作れます。' : j.message === 'changed' ? '作る直前に、ほかの端末でデータが変わりました。新しい数字を確かめて、もう一度押してください。' : '控えを残せなかったので、Excelを作りませんでした（' + r.status + '）。もう一度押してください。');
+      }
+      ver = await r.json();
+    }
+    X.writeFile(TC.sheetBook(X, {
+      header: TC.HEADER,
+      rows: c.tax,
+      anes: c.anes
+    }), head + TC.fileName(per.from, per.to, ORG_CONFIG.taxFileName));
+    setNote((final ? now.lock ? '訂正後の表' : '提出用のExcel' : '確認用のExcel') + '' + (ver ? '（第' + ver + '版）' : '') + 'を保存しました（' + c.rows.length + '人）。このパソコンの「ダウンロード」に入っています。' + (final ? '' : '税理士事務所には、提出用を送ってください。'));
+    if (final) await reload();
+  });
+  var closeNow = () => run(async () => {
+    var {
+      c,
+      now
+    } = await recheck();
+    if (c.left.length) throw new Error('まだ確かめるところが残っています。');
+    if (!c.issued) throw new Error(c.lastOut ? '最後に作った提出用（第' + c.lastOut.ver + '版）と、いまの表がちがいます。提出用を作り直して、税理士事務所に送り直してから、鍵をかけてください。' : '先に、提出用のExcelを作ってください。出した表の控えが残ります。');
+    var r = await sbFetch(SUPABASE_URL + '/rest/v1/rpc/close_period', {
+      method: 'POST',
+      headers: tcHeaders({
+        'Content-Type': 'application/json'
+      }),
+      body: JSON.stringify({
+        p_from: per.from,
+        p_to: per.to,
+        p_sheet: tcSnapshot(now, per, c)
+      })
+    });
+    if (!r.ok) {
+      var j = await r.json().catch(() => ({}));
+      await reload();
+      throw new Error(j.message === 'changed' ? '鍵をかける直前に、ほかの端末でデータが変わりました。新しい数字を確かめて、もう一度押してください。' : 'できませんでした。画面を読み込み直して、もう一度押してください。');
+    }
+    await reload();
+    setNote('鍵をかけました。提出したときの表も残しました。');
   });
   var practice = () => run(async () => {
-    var base = tcPeopleAndPlans(st.all, per.from, per.to),
+    var base = calc.src,
       rows = [];
     var n = 0;
     base.people.forEach(p => Object.keys(base.plans[p.key]).filter(d => d < today).forEach(d => {
-      if ((st.recs[p.key] || {})[d]) return;
+      if (base.recs[p.key][d]) return;
       var pl = base.plans[p.key][d],
         s = TC.planStart(pl, p.unit);
       n++;
@@ -34238,8 +35336,12 @@ function MonthClose() {
         in: fmtHMpad(s - 3 - n * 7 % 12 + (n % 23 === 0 ? 20 : 0))
       };
       if (n % 41) data.out = fmtHMpad(pl.end + n * 5 % 18);
+      var len = pl.end + n * 5 % 18 - s,
+        cut = p.unit === 'doctor' || p.unit === 'clerk' && p.emp === 'fulltime' && !p.empNo ? 0 : len > 480 ? 60 : len > 360 ? 45 : 0,
+        r = Math.max(s + 60, 780);
+      if (cut) data.rest = fmtHMpad(r) + '-' + fmtHMpad(r + cut);
       rows.push({
-        id: TC.rowId(d, p.sheet, p.id),
+        id: 'day_' + d + '_' + p.key,
         data: {
           ...data,
           practice: true
@@ -34247,7 +35349,10 @@ function MonthClose() {
       });
     }));
     if (!rows.length) throw new Error('入れる日がありません。');
-    for (var i = 0; i < rows.length; i += 200) await tcSave(rows.slice(i, i + 200));
+    for (var i = 0; i < rows.length; i += 200) {
+      var l = rows.slice(i, i + 200);
+      await tcSave(l, Object.fromEntries(l.map(x => [x.id, (st.recs[x.id.slice(15)] || {})[x.id.slice(4, 14)] || null])));
+    }
     await reload();
   });
   var card = {
@@ -34295,16 +35400,21 @@ function MonthClose() {
       borderColor: '#CBD5E1'
     }
   }, n < 0 ? '◀' : '▶');
-  var fix = calc ? calc.rows.flatMap(r => r.fix.map(x => ({
-      r,
-      x
-    }))).sort((a, b) => a.x.d < b.x.d ? -1 : 1) : [],
-    noCode = calc ? calc.rows.filter(r => !r.person.code) : [],
-    shown = calc ? calc.rows.filter(r => TC.hasData(r) || r.fix.length) : [],
+  var shown = calc ? calc.rows.filter(r => TC.hasData(r) || r.fix.length) : [],
     idle = calc ? calc.rows.filter(r => !shown.includes(r)) : [],
     cur = calc && open && calc.rows.find(r => r.person.key === open),
-    any = ready && Object.keys(st.recs).length > 0;
-  var fixText = x => x.noTime ? '有休の時間を入れてください' : x.status === '打刻もれ' ? x.rec.in && !x.rec.out ? '退勤がありません' : x.rec.in2 && !x.rec.out2 ? '中抜けのあとの退勤がありません' : '出勤がありません' : x.status === '欠勤' ? '打刻がありません' : '時刻を確認してください';
+    punched = ready && Object.keys(st.recs).length > 0,
+    any = punched || shown.some(r => r.used);
+  var left = calc ? calc.left : [],
+    soft = c => c.edit ? !!c.edit.row.soft : !!(c.pass || c.link || c.rename || c.skip),
+    parts = [['stop', '直さないと提出できない', left.filter(c => !soft(c))], ['judge', 'あなたの判断が必要', left.filter(soft)]].filter(x => x[2].length),
+    info = calc ? calc.info : [],
+    passed = calc ? calc.checks.filter(c => c.ok) : [],
+    going = per.to >= today,
+    askSkip = (person, why) => setSkipFor({
+      person,
+      why
+    });
   return React.createElement("div", {
     style: {
       padding: 16,
@@ -34333,7 +35443,24 @@ function MonthClose() {
       fontSize: 14,
       color: '#92400E'
     }
-  }, "まだ途中です（きのうまでを確認できます）")), note && React.createElement("div", {
+  }, "まだ途中です（きのうまでを確認できます）")), changed && React.createElement("div", {
+    role: "alert",
+    style: {
+      ...card,
+      background: '#FFFBEB',
+      borderColor: '#FCD34D',
+      fontSize: 14
+    }
+  }, React.createElement("b", null, "変わったところ"), React.createElement("ul", {
+    style: {
+      margin: '6px 0 0',
+      paddingLeft: 20,
+      maxHeight: 240,
+      overflowY: 'auto'
+    }
+  }, changed.map((x, i) => React.createElement("li", {
+    key: i
+  }, x)))), note && React.createElement("div", {
     role: "status",
     style: {
       ...card,
@@ -34351,7 +35478,7 @@ function MonthClose() {
       fontSize: 15,
       color: '#64748B'
     }
-  }, "読み込んでいます…") : React.createElement(React.Fragment, null, !any && React.createElement("div", {
+  }, "読み込んでいます…") : React.createElement(React.Fragment, null, !punched && React.createElement("div", {
     style: card
   }, React.createElement("div", {
     style: {
@@ -34376,44 +35503,216 @@ function MonthClose() {
       fontWeight: 700,
       marginBottom: 4
     }
-  }, "1. 直すところ\u3000", fix.length ? fix.length + '件' : 'ありません'), fix.length > 0 && React.createElement("div", {
+  }, "1. 直すところ\u3000", left.length ? left.length + '件' : 'ありません'), left.length > 0 && React.createElement("div", {
     style: {
       fontSize: 14,
       color: '#64748B',
-      marginBottom: 10
+      marginBottom: 4
     }
-  }, "押すと、時刻を入れたり「この日の扱い」を選んだり、理由を書いたりできます。そのままにすると、打刻のない日は欠勤になり、片方だけの日は勤務時間に入りません。"), React.createElement("div", {
+  }, "日付のついたものは、押すと、時刻を入れたり「この日の扱い」を選んだり、理由を書いたりできます。本当に欠勤だった日は、「この日の扱い」で「欠勤で確定」を選んでください。"), parts.map(([pk, title, list]) => React.createElement("div", {
+    key: pk,
+    "data-part": pk,
+    style: {
+      marginTop: 12
+    }
+  }, React.createElement("div", {
+    style: {
+      fontSize: 15,
+      fontWeight: 700,
+      color: pk === 'stop' ? '#991B1B' : '#92400E'
+    }
+  }, title, "（", list.length, "件）"), React.createElement("div", {
+    style: {
+      fontSize: 13,
+      color: '#64748B',
+      margin: '2px 0 8px'
+    }
+  }, pk === 'stop' ? '時刻や設定が足りないので、数字を決められません。' : 'まちがいとは限りません。確かめて、答えを選ぶか理由を書くと進めます。'), React.createElement("div", {
     style: {
       display: 'flex',
       flexWrap: 'wrap',
-      gap: 8
+      gap: 8,
+      maxHeight: 360,
+      overflowY: 'auto'
     }
-  }, fix.map(({
-    r,
-    x
-  }) => React.createElement("button", {
-    key: r.person.key + x.d,
-    onClick: () => setEdit({
-      person: r.person,
-      row: x
-    }),
+  }, list.filter(c => c.edit).map(c => React.createElement("button", {
+    key: c.id,
+    "data-day": c.id,
+    onClick: () => setEdit(c.edit),
     style: {
       padding: '8px 12px',
-      border: '1px solid #FCA5A5',
+      border: '1px solid ' + (pk === 'stop' ? '#FCA5A5' : '#FCD34D'),
       borderRadius: 8,
-      background: '#FEF2F2',
-      color: '#991B1B',
+      background: pk === 'stop' ? '#FEF2F2' : '#FFFBEB',
+      color: pk === 'stop' ? '#991B1B' : '#92400E',
       fontSize: 14,
       cursor: 'pointer',
       textAlign: 'left'
     }
-  }, React.createElement("b", null, md(x.d), "（", wd(x.d), "）", r.person.name), "\u3000", fixText(x)))), noCode.length > 0 && React.createElement("div", {
+  }, c.text))), list.filter(c => !c.edit).map(c => React.createElement("div", {
+    key: c.id,
+    "data-check": c.id,
+    style: {
+      borderTop: '1px solid #F1F5F9',
+      padding: '10px 0',
+      marginTop: 10,
+      fontSize: 14,
+      color: '#92400E'
+    }
+  }, React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 8,
+      alignItems: 'center',
+      flexWrap: 'wrap'
+    }
+  }, React.createElement("span", {
+    style: {
+      flex: '1 1 280px'
+    }
+  }, c.text), c.skip && React.createElement("button", {
+    onClick: () => askSkip(c.skip),
+    style: {
+      ...btn,
+      fontSize: 13,
+      padding: '6px 12px'
+    }
+  }, "期間を決める"), (c.link || c.rename) && [[true, c.rename ? '同じ人です' : '同じ人（兼務）'], ...(c.link ? [[false, '別の人']] : [])].map(([y, l]) => React.createElement("button", {
+    key: l,
+    onClick: () => setSameFor({
+      id: c.id,
+      yes: y,
+      label: l,
+      why: ''
+    }),
+    style: {
+      ...btn,
+      fontSize: 13,
+      padding: '6px 12px'
+    }
+  }, l)), c.go && React.createElement("button", {
+    onClick: () => onGo(c.go),
+    style: {
+      ...btn,
+      fontSize: 13,
+      padding: '6px 12px'
+    }
+  }, "直しに行く"), c.pass && React.createElement("button", {
+    onClick: () => setOkFor(okFor && okFor.id === c.id ? null : {
+      id: c.id,
+      why: ''
+    }),
+    style: {
+      ...btn,
+      fontSize: 13,
+      padding: '6px 12px',
+      color: '#475569',
+      borderColor: '#CBD5E1'
+    }
+  }, "理由を書いて、このまま提出する")), c.rename && React.createElement("div", {
+    style: {
+      marginTop: 6,
+      color: '#475569'
+    }
+  }, "別の人に書きかえたときは、「スタッフ」で名前を ", c.rename.was, " に戻し、新しい人は「スタッフを追加」で登録してください。前の人の打刻や有休を、引き継がないようにするためです。"), sameFor && sameFor.id === c.id && React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 8,
+      marginTop: 8,
+      flexWrap: 'wrap',
+      alignItems: 'center'
+    }
+  }, React.createElement("b", null, sameFor.label), React.createElement("input", {
+    "aria-label": "確かめた方法",
+    value: sameFor.why,
+    onChange: e => setSameFor({
+      ...sameFor,
+      why: e.target.value
+    }),
+    maxLength: 300,
+    placeholder: "確かめた方法\u3000例\u3000本人に聞いた",
+    style: {
+      flex: '1 1 260px',
+      fontSize: 16,
+      padding: '8px 10px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8
+    }
+  }), React.createElement("button", {
+    disabled: busy || !sameFor.why.trim(),
+    onClick: () => saveSame(c, sameFor.yes, sameFor.why.trim()),
+    style: {
+      ...btn,
+      background: '#185FA5',
+      color: '#fff'
+    }
+  }, "この内容で決める")), okFor && okFor.id === c.id && React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 8,
+      marginTop: 8,
+      flexWrap: 'wrap'
+    }
+  }, React.createElement("input", {
+    "aria-label": "このまま提出する理由",
+    value: okFor.why,
+    onChange: e => setOkFor({
+      ...okFor,
+      why: e.target.value
+    }),
+    maxLength: 300,
+    placeholder: "理由",
+    style: {
+      flex: '1 1 260px',
+      fontSize: 16,
+      padding: '8px 10px',
+      border: '1px solid #CBD5E1',
+      borderRadius: 8
+    }
+  }), React.createElement("button", {
+    disabled: busy || !okFor.why.trim(),
+    onClick: () => saveOk(c, okFor.why.trim()),
+    style: {
+      ...btn,
+      background: '#185FA5',
+      color: '#fff'
+    }
+  }, "理由を残す")))))), passed.length > 0 && React.createElement("details", {
     style: {
       fontSize: 14,
-      color: '#92400E',
+      color: '#475569',
       marginTop: 10
     }
-  }, "スタッフコード（職員番号）がない人が", noCode.length, "人います。Excelの1列目が空になります。「設定」の「スタッフ」で入れてください。")), React.createElement("div", {
+  }, React.createElement("summary", {
+    style: {
+      cursor: 'pointer'
+    }
+  }, "理由を書いて、このまま提出するもの（", passed.length, "件）"), React.createElement("ul", {
+    style: {
+      margin: '6px 0 0',
+      paddingLeft: 20
+    }
+  }, passed.map(c => React.createElement("li", {
+    key: c.id
+  }, c.text, "\u3000理由：", c.ok.why)))), info.length > 0 && React.createElement("details", {
+    "data-part": "info",
+    style: {
+      fontSize: 14,
+      color: '#475569',
+      marginTop: 10
+    }
+  }, React.createElement("summary", {
+    style: {
+      cursor: 'pointer'
+    }
+  }, "参考（", info.length, "件）\u3000このままでも提出できます"), React.createElement("ul", {
+    style: {
+      margin: '6px 0 0',
+      paddingLeft: 20
+    }
+  }, info.map((x, i) => React.createElement("li", {
+    key: i
+  }, x))))), React.createElement("div", {
     style: {
       ...card,
       overflowX: 'auto'
@@ -34429,7 +35728,34 @@ function MonthClose() {
       color: '#64748B',
       margin: '4px 0 8px'
     }
-  }, "名前を押すと、1日ずつの打刻を見て直せます。"), React.createElement("table", {
+  }, "名前を押すと、1日ずつの打刻を見て直せます。"), React.createElement("button", {
+    onClick: compare,
+    disabled: busy,
+    style: {
+      ...btn,
+      fontSize: 13,
+      padding: '6px 12px',
+      marginBottom: 8
+    }
+  }, "先月と大きくちがう人を見る"), prev && React.createElement("div", {
+    "data-prev": "1",
+    style: {
+      fontSize: 14,
+      background: '#F8FAFC',
+      borderRadius: 8,
+      padding: '10px 12px',
+      marginBottom: 10
+    }
+  }, prev.none ? '先月（' + md(prev.q.from) + '〜' + md(prev.q.to) + '）の記録がないので、くらべられません。' : prev.out.length ? React.createElement(React.Fragment, null, "先月（", md(prev.q.from), "〜", md(prev.q.to), "）とくらべて、大きくちがう人が", prev.out.length, "人います。まちがいとは限りません。", React.createElement("ul", {
+    style: {
+      margin: '6px 0 0',
+      paddingLeft: 20,
+      maxHeight: 220,
+      overflowY: 'auto'
+    }
+  }, prev.out.map((x, i) => React.createElement("li", {
+    key: i
+  }, x)))) : '先月（' + md(prev.q.from) + '〜' + md(prev.q.to) + '）とくらべて、大きくちがう人はいません。'), React.createElement("table", {
     style: {
       borderCollapse: 'collapse',
       width: '100%'
@@ -34517,7 +35843,7 @@ function MonthClose() {
         fontWeight: 700
       }
     }, cur.person.name, "の打刻"), React.createElement("button", {
-      onClick: () => setSkip(cur.person.key, true),
+      onClick: () => askSkip(cur.person),
       disabled: busy,
       style: {
         ...btn,
@@ -34525,7 +35851,7 @@ function MonthClose() {
         fontSize: 13,
         padding: '7px 12px'
       }
-    }, "この人は打刻しない（集計から外す）"), React.createElement("button", {
+    }, "集計から外す（期間を決める）"), React.createElement("button", {
       onClick: () => setOpen(null),
       style: {
         ...btn,
@@ -34572,7 +35898,7 @@ function MonthClose() {
         whiteSpace: 'normal',
         minWidth: 160
       }
-    }, [x.status, x.off && x.offMin != null && '有休' + TC.hm(x.offMin) + (x.offBase ? '（基本シフトの時間）' : ''), x.late && '遅刻' + x.late + '分', x.early && '早退' + x.early + '分', x.rec && x.rec.mark && x.rec.mark !== 'bereave' && TC.MARKS[x.rec.mark], ...TC.reasonText(x.rec), x.rec && x.rec.memo && '理由：' + x.rec.memo, x.rec && x.rec.log && '直した記録あり'].filter(Boolean).join('、')), React.createElement("td", {
+    }, [x.status, x.sure && '確定', x.conflict && '有休の種類がちがう（台帳は' + LEAVE_AS[x.conflict.ledger] + '、シフト表は' + LEAVE_AS[x.conflict.sheet] + '）' + (x.rec && x.rec.leaveAs ? '　' + (x.leaveAsk ? '前は' : '') + LEAVE_AS[x.rec.leaveAs] + 'に決めた' : ''), x.leaveAsk && '有休の種類をもう一度選ぶ', x.half && '残り半日の打刻なし', x.off && x.offMin != null && '有休' + TC.hm(x.offMin) + (x.offBase ? '（基本シフトの時間）' : ''), x.late && '遅刻' + x.late + '分', x.early && '早退' + x.early + '分', x.rec && x.rec.mark && x.rec.mark !== 'bereave' && x.rec.mark !== 'absent' && TC.MARKS[x.rec.mark], x.rec && x.rec.rest && (x.rec.rest === 'none' ? '休憩を取れなかった（本人に確かめた）' : '本人に確かめた休憩 ' + x.rec.rest.replace('-', '〜')), x.w && x.w.cut > 0 && '休憩は就業規則どおり', x.near, ...TC.reasonText(x.rec), x.rec && x.rec.memo && '理由：' + x.rec.memo, x.okd && (x.both || x.may.length > 0) && (x.both ? '有休と勤務の両方を数えると確かめた：' : 'このまま数えると確かめた：') + x.rec.both.why + (x.rec.both.who ? '（' + x.rec.both.who + '）' : ''), ((calc.src.src[cur.person.key] || {})[x.d] || []).length > 1 && '2つの名簿の打刻：' + calc.src.src[cur.person.key][x.d].map(([k, q]) => PP.WORD[k.split('_')[0]] + ' ' + PP.clock(q)).join('、'), x.rec && x.rec.log && '直した記録あり'].filter(Boolean).join('、')), React.createElement("td", {
       style: td
     }, x.d <= today && React.createElement("button", {
       onClick: () => setEdit({
@@ -34594,8 +35920,7 @@ function MonthClose() {
   }, "この期間に勤務がない人（Excelには空の行で入ります）：", idle.map(r => React.createElement("button", {
     key: r.person.key,
     disabled: busy,
-    onClick: () => setSkip(r.person.key, true),
-    title: "Excelに載せない",
+    onClick: () => askSkip(r.person),
     style: {
       ...btn,
       fontSize: 13,
@@ -34608,7 +35933,7 @@ function MonthClose() {
       color: '#64748B',
       marginTop: 6
     }
-  }, "名前を押すと、Excelに載せない人になります。あとで戻せます。"))), React.createElement("div", {
+  }, "名前を押すと、Excelに載せない期間を決められます。"))), React.createElement("div", {
     style: card
   }, React.createElement("div", {
     style: {
@@ -34621,51 +35946,115 @@ function MonthClose() {
       color: '#64748B',
       margin: '4px 0 12px'
     }
-  }, "駅前クリニックが提出しているものと同じ17列の形です。できたファイルを、いつものようにメールに付けて送ってください。", fix.length > 0 && '直すところが' + fix.length + '件残っています。'), React.createElement("button", {
-    onClick: makeExcel,
-    disabled: busy,
+  }, "駅前クリニックが提出しているものと同じ17列の形です。押すと、最新のデータを読み直してから作ります。できた提出用を、いつものようにメールに付けて送ってください。作った内容は、版の番号を付けて下に残ります。"), React.createElement("div", {
+    style: {
+      display: 'flex',
+      gap: 10,
+      flexWrap: 'wrap',
+      alignItems: 'center'
+    }
+  }, React.createElement("button", {
+    onClick: () => makeExcel(true),
+    disabled: busy || left.length > 0 || going,
     style: {
       ...btn,
       background: '#15803D',
       borderColor: '#15803D',
       color: '#fff',
       fontSize: 16,
-      padding: '12px 24px'
+      padding: '12px 24px',
+      opacity: left.length || going ? 0.45 : 1
     }
-  }, busy ? '作っています…' : 'Excelを作る'))), React.createElement(CloseLock, {
-    per: per,
-    rows: calc.rows,
-    ready: ready,
-    today: today,
-    fixN: fix.length,
-    tick: st,
-    onLock: setLockOf
-  }), calc.skipped.length > 0 && React.createElement("div", {
+  }, busy ? '作っています…' : st.lock ? '訂正後の表を作る' : '提出用のExcelを作る'), React.createElement("button", {
+    onClick: () => makeExcel(false),
+    disabled: busy,
     style: {
+      ...btn,
+      fontSize: 15,
+      padding: '12px 18px'
+    }
+  }, "確認用のExcelを作る")), React.createElement("div", {
+    "data-kinds": "1",
+    style: {
+      fontSize: 13,
+      color: '#64748B',
+      marginTop: 8
+    }
+  }, st.lock ? '訂正版：締めたあとに直した表。税理士事務所に、直したことと一緒に送ります。' : '提出用：税理士事務所に送る表。', "控えが残ります", calc.lastOut ? '（いまは第' + calc.lastOut.ver + '版まで' + (calc.issued ? '。いまの表と同じです' : '。いまの表とちがいます') + '）' : '（まだありません）', "。\u3000確認用：見るだけの表。控えは残らず、送りません。"), (left.length > 0 || going) && React.createElement("div", {
+    style: {
+      fontSize: 14,
+      color: '#92400E',
+      marginTop: 10
+    }
+  }, going ? '提出用は、この期間が終わってから作れます。' : '提出用は、上の「直すところ」' + left.length + '件を片づけると作れます。', "確認用は、いまでも作れます。"))), React.createElement(CloseLock, {
+    per: per,
+    st: st,
+    calc: calc,
+    any: any,
+    today: today,
+    busy: busy,
+    onClose: closeNow,
+    onChanged: reload
+  }), (calc.skips.length > 0 || calc.oldSkips.length > 0) && React.createElement("div", {
+    style: {
+      ...card,
       fontSize: 14,
       color: '#475569'
     }
-  }, "集計から外している人：", calc.skipped.map(p => React.createElement("button", {
+  }, React.createElement("div", {
+    style: {
+      fontSize: 17,
+      fontWeight: 700,
+      color: '#1E293B'
+    }
+  }, "集計から外している人"), [...new Map([...calc.skips.map(q => [q.key, calc.people.find(p => p.keys.includes(q.key)) || {
+    key: q.key,
+    keys: [q.key],
+    name: q.name
+  }]), ...calc.oldSkips.map(p => [p.key, p])]).values()].map(p => React.createElement("button", {
     key: p.key,
-    onClick: () => setSkip(p.key, false),
+    onClick: () => askSkip(p),
     disabled: busy,
     style: {
       ...btn,
       fontSize: 13,
-      padding: '5px 12px',
-      margin: '0 6px 6px 0'
+      padding: '6px 12px',
+      margin: '8px 8px 0 0',
+      textAlign: 'left'
     }
-  }, p.name, "を戻す", st.skip[p.key].why ? '（理由：' + st.skip[p.key].why + '）' : '')))), React.createElement(PastTables, null), edit && React.createElement(PunchEdit, {
+  }, p.name, "\u3000", calc.skips.filter(q => (p.keys || [p.key]).includes(q.key)).map(q => SKIP_WORD[q.mode] + ' ' + md(q.from) + '〜' + (q.to ? md(q.to) : '')).join('、') || '期間なし')))), React.createElement(PastTables, null), edit && React.createElement(PunchEdit, {
     person: edit.person,
     date: edit.row.d,
     rec: edit.row.rec,
     plan: edit.row.plan,
     off: edit.row.off,
-    offMin: edit.row.offMin,
-    locked: lockOf === per.from,
-    onSkip: why => setSkip(edit.person.key, true, why),
+    offMin: edit.row.rec && edit.row.rec.leave ? edit.row.autoMin : edit.row.offMin,
+    autoMin: (calc.src.leaveMix[edit.person.key] || {})[edit.row.d] ? null : edit.row.autoMin,
+    both: edit.row.both,
+    may: edit.row.may,
+    fixes: edit.row.fixes,
+    newer: edit.newer,
+    conflict: edit.row.conflict,
+    ask: edit.row.leaveAsk,
+    asis: edit.row.lv || edit.row.leave || '',
+    must: !!((calc.src.pickMust || {})[edit.person.key] || {})[edit.row.d],
+    locked: !!st.lock,
+    onTry: v => punchRow(edit.row, edit.person, v).day(),
+    onSkip: why => {
+      var p = edit.person;
+      setEdit(null);
+      askSkip(p, why);
+    },
     onClose: () => setEdit(null),
     onSave: v => savePunch(edit.row, edit.person, v)
+  }), skipFor && React.createElement(SkipEdit, {
+    person: skipFor.person,
+    why: skipFor.why,
+    list: st.set.skips || [],
+    legacy: (skipFor.person.keys || [skipFor.person.key]).map(k => (st.set.skip || {})[k]).find(Boolean),
+    per: per,
+    onSave: saveSkips,
+    onClose: () => setSkipFor(null)
   }));
 }
 function PastTables() {
@@ -35074,10 +36463,12 @@ function todayRoster(all, unit, dk) {
 }
 function TodayPunches({
   all,
-  recs,
+  recs: raw,
+  same,
+  book,
   dk
 }) {
-  if (recs === undefined) return null;
+  if (raw === undefined) return null;
   var head = React.createElement("div", {
       style: {
         fontWeight: 700,
@@ -35087,13 +36478,19 @@ function TodayPunches({
     }, "きょうの出勤・退勤"),
     now = new Date(),
     at = now.getHours() * 60 + now.getMinutes();
-  if (recs === null) return React.createElement("div", null, head, React.createElement("div", {
+  if (raw === null) return React.createElement("div", null, head, React.createElement("div", {
     style: {
       fontSize: 14,
       color: '#991B1B'
     }
   }, "打刻を読み込めませんでした。"));
-  var b = tcPeopleAndPlans(all, dk, dk),
+  var b = tcPeopleAndPlans(all, dk, dk, Object.fromEntries(Object.entries(raw).map(([k, r]) => [k, {
+      [dk]: r
+    }])), {
+      same,
+      book
+    }),
+    recs = Object.fromEntries(b.people.map(p => [p.key, b.recs[p.key][dk]])),
     rows = b.people.filter(p => b.plans[p.key][dk] || recs[p.key] && (recs[p.key].in || recs[p.key].out)).map(p => {
       var r = recs[p.key] || {},
         pl = b.plans[p.key][dk],
@@ -35211,10 +36608,15 @@ function TodayView({
           loading: false,
           error: false
         }));
-        var rows = await tcRead('?select=id,data&id=gte.day_' + dk + '&id=lt.day_' + tomorrow).catch(() => null);
+        var rows = await tcRead('?select=id,data&id=gte.day_' + dk + '&id=lt.day_' + tomorrow).catch(() => null),
+          set = await tcRead('?select=id,data&id=in.(tc_settings,staff_book)').catch(() => null);
         if (alive) setSt(s => ({
           ...s,
-          recs: rows && Object.fromEntries(rows.map(x => [x.id.slice(15), x.data || {}]))
+          recs: rows && Object.fromEntries(rows.map(x => [x.id.slice(15), x.data || {}])),
+          same: ((set || []).find(x => x.id === 'tc_settings') || {
+            data: {}
+          }).data.same,
+          book: ((set || []).find(x => x.id === 'staff_book') || {}).data
         }));
       } catch (e) {
         if (alive) setSt(s => s.all ? s : {
@@ -35229,7 +36631,7 @@ function TodayView({
       clearInterval(t);
     };
   }, [dk]);
-  var closed = IS_CLOSED_DK(dk) || d.getDay() === 0;
+  var closed = IS_CLOSED_DK(dk) || d.getDay() === 0 && !sundayOpen(d);
   var card = {
     background: '#fff',
     border: '1px solid #E2E8F0',
@@ -35369,6 +36771,8 @@ function TodayView({
   })), st.all && React.createElement(TodayPunches, {
     all: st.all,
     recs: st.recs,
+    same: st.same,
+    book: st.book,
     dk: dk
   }));
 }
@@ -36295,7 +37699,7 @@ function WeeklyDefaultCard({
   weeklyReq,
   adjWeeklyReq
 }) {
-  var dayNames = ['', '月曜', '火曜', '水曜', '木曜', '金曜', '土曜'];
+  var dayNames = ['日曜', '月曜', '火曜', '水曜', '木曜', '金曜', '土曜'];
   var isSat = dow === 6;
   var sls = (slots || SLOTS)[dow] || [];
   return React.createElement("div", {
